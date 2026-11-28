@@ -12,6 +12,7 @@ import { mountFingertipResults, fingertipResultsForState } from './fingertip-res
 import { mountBloodPressureResults, bloodPressureResultsForState } from './blood-pressure-results.js';
 import { applyDataState } from './data-states.js';
 import { statePreviews, statePreviewRoute, statePreviewChildren } from './state-previews.js';
+import { updatePreviews, updateNavigationNode, mountUpdatePreview } from './update-preview.js';
 
 const app = document.querySelector('#app');
 const sheet = document.querySelector('#sheet');
@@ -46,6 +47,8 @@ let activePreview;
 let disposeDataState;
 let previewRetryTimer;
 let pendingPreviewRetry;
+/** 更新下载可在收起后继续演示，切页时释放独立计时与事件。 */
+let disposeUpdatePreview;
 /** 历史菜单及相邻指标入口共用同一组可见名称。 */
 const historyMetricOptions = ['血压', '心率', '呼吸率', '血氧饱和度', '糖尿病风险'].map((label, index) => ({ value: String(index), label }));
 
@@ -77,6 +80,7 @@ const stateViews = {
   'account-guest': { route: 'account', loggedIn: false },
   'account-logged-in': { route: 'account', loggedIn: true },
   ...statePreviews,
+  ...updatePreviews,
 };
 
 /** 将原稿中的整行入口转换为原生按钮，提供键盘和读屏语义。 */
@@ -301,6 +305,8 @@ function navigate(route) {
 
 /** 基础页面与每页导航均由同一路由源生成。 */
 function render() {
+  disposeUpdatePreview?.();
+  disposeUpdatePreview = null;
   clearTimeout(previewRetryTimer);
   disposeDataState?.();
   disposeDataState = null;
@@ -336,6 +342,10 @@ function render() {
     if (link.hash === `#${viewRoute}`) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
+  if (preview?.updateState) {
+    document.querySelector('.demo-routes a[href="#home-logged-in"]').removeAttribute('aria-current');
+    document.querySelector(`.demo-routes a[href="#${requested}"]`)?.setAttribute('aria-current', 'page');
+  }
   app.querySelectorAll('.phone > nav .navitem').forEach((item, index) => {
     const button = asButton(item, 'navigate');
     button.dataset.route = ['home', 'functions', 'history', 'account'][index];
@@ -396,6 +406,7 @@ function render() {
     }, 1000);
   } else pendingPreviewRetry = null;
   if (preview?.feedback) toast(preview.feedback.message, preview.feedback.tone, { showLabel: false });
+  if (preview?.updateState) disposeUpdatePreview = mountUpdatePreview(preview.updateState, { openSheet, closeSheet, navigate, toast });
 }
 
 /** 主页按共享登录状态展示读数或空态；未登录入口统一指向登录页。 */
@@ -783,7 +794,7 @@ function onSubmit(event) {
 const navigationGroups = [
   { label: '主界面', children: ['home', 'functions', 'history', 'account'] },
   { label: '账户', children: ['login', 'register'] },
-  { label: '启动展示', children: ['desktop', 'welcome'] },
+  { label: '启动展示', children: ['desktop', 'welcome', 'update'] },
   { label: '首次体验', children: ['onboarding', 'privacy'] },
 ];
 /** 功能说明与业务入口共用路由，侧栏标签独立于页面标题。 */
@@ -803,6 +814,7 @@ function measurementPreviewNode({ route, label, measurement }) {
 
 /** 主页面的成功入口保留在原层级，状态预览与原有账户、功能分支分开组合。 */
 function pageNavigationNode(route) {
+  if (route === 'update') return updateNavigationNode();
   if (route === 'home') return `<li><a href="#home-logged-in">${routes.home}</a>${statePreviewChildren(route, '<li><a href="#home-guest" aria-label="健康，未登录">未登录</a></li>')}</li>`;
   if (route === 'history') return `<li><a href="#history">${routes.history}</a>${statePreviewChildren(route)}</li>`;
   if (route === 'functions') return `<li><a href="#functions">${routes.functions}</a><ul class="demo-function-views">${functionPreviewRoutes.map(measurementPreviewNode).join('')}</ul></li>`;
