@@ -23,6 +23,7 @@ import { LanguageInfoScreen } from '@/pages/user/LanguageInfoScreen'
 import { PermissionSettingsScreen } from '@/pages/user/PermissionSettingsScreen'
 import { navigationTheme } from '@/shared/theme/navigationTheme'
 import { useFeedback } from '@/shared/components/FeedbackHost'
+import { setUpdatesPresentationRoute } from '@/app/updates/presentation'
 
 const Stack = createNativeStackNavigator<RootStackParamList>()
 
@@ -48,6 +49,7 @@ export function RootNavigator() {
       dismissModal()
     }
     previousRouteKey.current = routeKey
+    setUpdatesPresentationRoute(navigationRef.getCurrentRoute()?.name)
   }
 
   return (
@@ -57,6 +59,7 @@ export function RootNavigator() {
       theme={navigationTheme}
       onReady={() => {
         previousRouteKey.current = navigationRef.getCurrentRoute()?.key
+        setUpdatesPresentationRoute(navigationRef.getCurrentRoute()?.name)
       }}
       onStateChange={handleNavigationStateChange}
     >

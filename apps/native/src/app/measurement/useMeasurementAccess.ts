@@ -5,6 +5,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { appServices } from '../bootstrap'
 import type { MeasurementMethod, RootStackParamList } from '../navigation/types'
 import { useFeedback } from '@/shared/components/FeedbackHost'
+import { updateActivities } from '@/app/updates/activity'
 
 /** 核对当前登录与统一模型，不添加独立的上传用途确认。 */
 export function useMeasurementAccess(): (method: MeasurementMethod) => Promise<boolean> {
@@ -20,8 +21,10 @@ export function useMeasurementAccess(): (method: MeasurementMethod) => Promise<b
   return useCallback((method: MeasurementMethod) => {
     if (method === 'face') return Promise.resolve(true)
     if (pending.current) return pending.current
+    let releaseActivity: (() => void) | undefined
     const operation = (async () => {
       if (!focused.current) return false
+      releaseActivity = updateActivities.begin('CAPTURE_PREPARING')
       if (!appServices) { showToast({ tone: 'error', message: '云端检测服务暂不可用，请稍后再试。' }); return false }
       const { auth, measurements } = appServices
       const identity = auth.state.get()
@@ -43,7 +46,7 @@ export function useMeasurementAccess(): (method: MeasurementMethod) => Promise<b
     })().catch(() => {
       if (focused.current) showToast({ tone: 'error', message: '云端检测准备未完成，未启动设备。请再次明确开始。' })
       return false
-    })
+    }).finally(() => releaseActivity?.())
     pending.current = operation
     void operation.finally(() => { if (pending.current === operation) pending.current = null })
     return operation

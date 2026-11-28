@@ -5,7 +5,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { ThemeProvider } from 'styled-components/native'
 
-import { FeedbackHost } from '@/shared/components/FeedbackHost'
+import { AppUpdateRoot } from '@/app/updates/AppUpdateRoot'
 import { lightTheme } from '@/shared/theme/theme'
 import { appServices } from '@/app/bootstrap'
 import type { AppServices } from '@/app/bootstrap'
@@ -30,7 +30,7 @@ export function AppProviders({ children }: AppProvidersProps) {
     <SafeAreaProvider>
       <ThemeProvider theme={lightTheme}>
         <AppServicesContext.Provider value={appServices}>
-          <FeedbackHost>{content}</FeedbackHost>
+          <AppUpdateRoot>{content}</AppUpdateRoot>
         </AppServicesContext.Provider>
       </ThemeProvider>
     </SafeAreaProvider>

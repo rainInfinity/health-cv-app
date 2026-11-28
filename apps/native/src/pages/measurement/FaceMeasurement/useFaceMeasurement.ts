@@ -14,6 +14,7 @@ import type { RootStackParamList } from '@/app/navigation/types'
 import { accumulateRPPGHeartRateSnapshot, createEmptyRPPGHeartRateSummary } from '@/app/rppg/rppgHeartRateSummary'
 import { appendRPPGWaveformHistory, createRPPGWaveformHistory } from '@/app/rppg/rppgWaveform'
 import type { RPPGWaveformHistory } from '@/app/rppg/rppgWaveform'
+import { updateActivities } from '@/app/updates/activity'
 
 /** 创建不包含设备副作用的初始快照。 */
 function emptySnapshot(): RPPGSnapshot {
@@ -236,10 +237,15 @@ export function useFaceMeasurement() {
     setPendingAction(action)
     setLocalError(null)
     setCloseFailed(false)
-    const operation = Promise.resolve().then(command).catch((error: unknown) => {
+    let releaseActivity: (() => void) | undefined
+    const operation = Promise.resolve().then(() => {
+      releaseActivity = updateActivities.begin('CAPTURE_PREPARING')
+      return command()
+    }).catch((error: unknown) => {
       if (mounted.current) setLocalError(errorCode(error))
       throw error
     }).finally(() => {
+      releaseActivity?.()
       if (pendingCommand.current === operation) pendingCommand.current = null
       if (mounted.current) {
         setBusy(false)

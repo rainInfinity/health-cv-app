@@ -14,6 +14,8 @@ export interface ActionButtonProps extends Omit<PressableProps, 'children' | 'di
   label: string
   /** 禁用当前操作，且向辅助技术公开禁用状态。 */
   disabled?: boolean
+  /** 可选保留淡化渐变；仅改变外观，仍保持真实禁用语义。 */
+  disabledAppearance?: 'neutral' | 'gradient'
   /** 使用白色表面和品牌边界的次要按钮样式。 */
   secondary?: boolean
   /** 使用危险操作渐变样式。 */
@@ -36,6 +38,7 @@ export interface ActionButtonProps extends Omit<PressableProps, 'children' | 'di
 export function ActionButton({
   label,
   disabled = false,
+  disabledAppearance = 'neutral',
   secondary = false,
   danger = false,
   loading = false,
@@ -62,11 +65,13 @@ export function ActionButton({
     pressableProps.onLayout?.(event)
   }
   const unavailable = disabled || loading
+  // Android 需整体混合重叠的底色、渐变和白字，避免禁用透明度逐层叠加后偏深。
+  const dimmedGradient = disabled && !loading && !secondary && disabledAppearance === 'gradient'
   const color = secondary
     ? theme.roles.button.secondary.foreground
     : loading
       ? danger ? theme.roles.button.danger.foreground : theme.roles.button.primary.foreground
-      : unavailable
+      : unavailable && !dimmedGradient
         ? theme.roles.button.disabled.foreground
         : danger
           ? theme.roles.button.danger.foreground
@@ -80,9 +85,10 @@ export function ActionButton({
   return (
     <ButtonRoot
       {...pressableProps}
-      $disabled={disabled && !loading}
+      $disabled={disabled && !loading && !dimmedGradient}
       $secondary={secondary}
       $danger={danger}
+      needsOffscreenAlphaCompositing={dimmedGradient || pressableProps.needsOffscreenAlphaCompositing}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
@@ -90,8 +96,9 @@ export function ActionButton({
       disabled={unavailable}
       onPress={onPress}
       onLayout={onLayout}
-      style={({ pressed }) => pressed && !unavailable
-        ? {
+      style={({ pressed }) => dimmedGradient
+        ? { opacity: 0.45 }
+        : pressed && !unavailable ? {
             backgroundColor: secondary
               ? theme.colors.brand.subtle
               : danger
@@ -102,7 +109,7 @@ export function ActionButton({
     >
       {({ pressed }) => (
         <>
-          {!secondary && (loading || !unavailable) && size.width > 0 && size.height > 0 && (
+          {!secondary && (loading || !unavailable || dimmedGradient) && size.width > 0 && size.height > 0 && (
             <ButtonGradient
               width={size.width}
               height={size.height}
@@ -132,7 +139,7 @@ export function ActionButton({
               <LoadingIndicator color={secondary ? undefined : color} size={theme.icon.compact} />
             )}
             {!loading && iconPosition === 'leading' && iconContent}
-            <ButtonLabel $disabled={disabled && !loading} $secondary={secondary} $danger={danger}>
+            <ButtonLabel $disabled={disabled && !loading && !dimmedGradient} $secondary={secondary} $danger={danger}>
               {label}
             </ButtonLabel>
             {!loading && iconPosition === 'trailing' && iconContent}

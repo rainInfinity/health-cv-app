@@ -230,4 +230,60 @@ test('提交未知且草稿归任务创建失败，查询失败和不支持载�
   }
 })
 
+test('文件上传间隙及非终态结果等待均拒绝更新，不取消或重放本轮写入', async () => {
+  const { updateActivities } = require(`${base}app/updates/activity.js`)
+  const { UpdateCoordinator } = require(`${base}app/updates/coordinator.js`)
+  const upload = deferred()
+  let uploads = 0, submits = 0, reloads = 0, uploadSignal
+  const h = harness({
+    uploadFile(id, input, options) {
+      uploads++; uploadSignal = options.signal
+      return uploads === 1 ? upload.promise : Promise.resolve({ logicalName: input.logicalName, isSelected: true, sizeBytes: 100 })
+    },
+    async submit() { submits++; return task('SUBMITTED') },
+    async getById() { return task('RUNNING') },
+  })
+  h.workflow.begin('capture-1', 'chest', { ...model, requiredInputs: ['ppg', 'acc'] }, 1)
+  const coordinator = new UpdateCoordinator(updateActivities, {
+    getSnapshot: () => ({ busyReason: null, reloading: false }),
+    subscribe: () => () => {},
+    async prepareReload() { reloads++; return 'token' },
+    async cancelReload() {},
+    async completeHandoff() {},
+  })
+  coordinator.setDriver({
+    async check() { return { hash: 'update', name: '新版本', description: '界面修复' } },
+    async download() { return true },
+    async apply() { reloads++ },
+    async later() {},
+  })
+  await coordinator.check(); await coordinator.download()
+  h.workflow.update(completed({ accSessionId: 'acc-1', accArtifact: { kind: 'accelerometer', sessionId: 'acc-1', path: '/round/acc.csv', sizeBytes: 100 } }))
+  await flush(); await coordinator.restart()
+  assert.equal(reloads, 0); assert.equal(uploadSignal.aborted, false)
+  upload.resolve({ logicalName: 'ppg', isSelected: true, sizeBytes: 100 })
+  await flush(); await coordinator.restart()
+  assert.equal(h.workflow.getSnapshot().task.status, 'RUNNING')
+  assert.equal(reloads, 0); assert.equal(uploads, 2); assert.equal(submits, 1)
+  assert.equal(h.calls.filter(([name]) => name === 'create').length, 1)
+  h.workflow.cancel()
+  assert.equal(coordinator.getSnapshot().busyReason, null)
+  assert.equal(reloads, 0)
+  coordinator.dispose(); h.workflow.dispose()
+})
+
+test('离页取消不能提前释放仍未结束的上传，迟到成功不继续提交', async () => {
+  const { updateActivities } = require(`${base}app/updates/activity.js`)
+  const upload = deferred()
+  const h = harness({ uploadFile() { return upload.promise } })
+  h.workflow.update(completed()); await flush()
+  h.workflow.cancel()
+  assert.equal(updateActivities.freeze(), false)
+  upload.resolve({ logicalName: 'ppg', isSelected: true, sizeBytes: 100 }); await flush()
+  assert.equal(updateActivities.freeze(), true)
+  updateActivities.unfreeze()
+  assert.equal(h.calls.some(([name]) => name === 'submit'), false)
+  h.workflow.dispose()
+})
+
 module.exports = { harness, completed, flush, model, task }

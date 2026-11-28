@@ -39,6 +39,7 @@
     "src/app/measurement/reportWaveform.ts",
     "src/app/measurement/cloudPlan.ts",
     "src/app/measurement/cloudWorkflow.ts",
+    "src/app/updates/coordinator.ts",
     "src/app/measurement/resultAdapter.ts",
     "src/app/measurement/service.ts",
     "src/app/measurement/useMeasurementAccess.ts",

@@ -10,6 +10,7 @@
       "expo-dev-client",
       "expo-secure-store",
       "./plugins/with-aliyun-gradle-repositories",
+      "./plugins/with-pushy-android",
       "expo-localization",
       [
         "expo-audio",

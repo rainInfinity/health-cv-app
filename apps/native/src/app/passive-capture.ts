@@ -4,6 +4,7 @@ import { atom, computed, type ReadableAtom } from 'nanostores'
 import { createPassiveCaptureClient } from '@health-cv-app/acquisition'
 import type { PassiveCaptureConfig, PassiveCaptureSnapshot } from '@health-cv-app/acquisition'
 import { Linking } from 'react-native'
+import { updateActivities } from '@/app/updates/activity'
 
 /** 应用进程唯一的被动采集 Nitro 控制对象。 */
 export const passiveCaptureClient = createPassiveCaptureClient()
@@ -11,6 +12,9 @@ export const passiveCaptureClient = createPassiveCaptureClient()
 const snapshotAtom = atom<PassiveCaptureSnapshot>(passiveCaptureClient.getSnapshot())
 const commandBusyAtom = atom(false)
 const commandErrorAtom = atom<string | null>(null)
+let screenConnections = 0
+let subscriptionsSuspended = false
+let unsubscribeSnapshot: (() => void) | null = null
 
 /** 多入口共享的瞬时命令状态，包含知情说明、授权及原生收尾。 */
 export const passiveCaptureBusy = computed(
@@ -37,8 +41,37 @@ export function refreshPassiveCaptureSnapshot(): PassiveCaptureSnapshot {
 
 /** 页面连接低频状态通知；清理只解除订阅，不停止后台服务。 */
 export function connectPassiveCaptureScreen(): () => void {
+  screenConnections += 1
   refreshPassiveCaptureSnapshot()
-  return passiveCaptureClient.subscribe((snapshot) => snapshotAtom.set(snapshot))
+  connectPassiveSnapshotIfNeeded()
+  let connected = true
+  return () => {
+    if (!connected) return
+    connected = false
+    screenConnections -= 1
+    if (screenConnections === 0) { unsubscribeSnapshot?.(); unsubscribeSnapshot = null }
+  }
+}
+
+/** 重载前只解除旧环境监听，页面连接资格仍归原页面所有。 */
+export function suspendPassiveCaptureSubscriptions(): void {
+  subscriptionsSuspended = true
+  unsubscribeSnapshot?.()
+  unsubscribeSnapshot = null
+}
+
+/** 失败回到旧环境时重建唯一原生订阅，并立即核对真实开启事实。 */
+export function resumePassiveCaptureSubscriptions(): void {
+  subscriptionsSuspended = false
+  refreshPassiveCaptureSnapshot()
+  connectPassiveSnapshotIfNeeded()
+}
+
+/** 多页面共用一个原生快照监听，冻结时不能因新挂载重新连接。 */
+function connectPassiveSnapshotIfNeeded(): void {
+  if (screenConnections > 0 && unsubscribeSnapshot == null && !subscriptionsSuspended) {
+    unsubscribeSnapshot = passiveCaptureClient.subscribe((snapshot) => snapshotAtom.set(snapshot))
+  }
 }
 
 /** 只有原生已确认的稳定运行阶段才表示开关开启。 */
@@ -54,11 +87,13 @@ export function readPassiveCaptureErrorCode(error: unknown): string {
 }
 
 /** 串行执行显式用户命令；权限弹窗和知情交互期间同样防重。 */
-async function runPassiveCaptureCommand(command: () => Promise<void>): Promise<boolean> {
+async function runPassiveCaptureCommand(command: () => Promise<void>, blocksReload = true): Promise<boolean> {
   if (passiveCaptureBusy.get()) return false
   commandBusyAtom.set(true)
   commandErrorAtom.set(null)
+  let releaseActivity: (() => void) | undefined
   try {
+    if (blocksReload) releaseActivity = updateActivities.begin('PASSIVE_COMMAND')
     await command()
     refreshPassiveCaptureSnapshot()
     return true
@@ -67,6 +102,7 @@ async function runPassiveCaptureCommand(command: () => Promise<void>): Promise<b
     refreshPassiveCaptureSnapshot()
     return false
   } finally {
+    releaseActivity?.()
     commandBusyAtom.set(false)
   }
 }
@@ -76,6 +112,9 @@ export function enablePassiveCapture(
   showBackgroundActivity: (decide: (decision: 'enable' | 'settings' | 'cancel') => void) => void,
 ): void {
   if (passiveCaptureBusy.get()) return
+  let releaseActivity: () => void
+  try { releaseActivity = updateActivities.begin('PASSIVE_COMMAND') }
+  catch (error) { commandErrorAtom.set(readPassiveCaptureErrorCode(error)); return }
   commandBusyAtom.set(true)
   commandErrorAtom.set(null)
   let decided = false
@@ -84,6 +123,7 @@ export function enablePassiveCapture(
     decided = true
     // 说明本身持有共享锁，用户选择后将锁交接给同一命令入口。
     commandBusyAtom.set(false)
+    releaseActivity()
     if (decision === 'enable') void runPassiveCaptureCommand(() => passiveCaptureClient.enable())
     else if (decision === 'settings') void openPassiveCaptureSettings()
   })
@@ -91,7 +131,7 @@ export function enablePassiveCapture(
 
 /** 关闭同一服务并等待原生文件及资源收尾，不乐观翻转服务状态。 */
 export function disablePassiveCapture(): Promise<boolean> {
-  return runPassiveCaptureCommand(() => passiveCaptureClient.disable())
+  return runPassiveCaptureCommand(() => passiveCaptureClient.disable(), false)
 }
 
 /** 开发配置也使用同一命令锁，不与授权、启停并发。 */

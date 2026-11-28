@@ -4,6 +4,25 @@ import type { FingertipSnapshot, BloodPressureSnapshot } from '@health-cv-app/ac
 import type { AuthSessionManager } from '../auth/session'
 import type { ContactMethod } from './cloudPlan'
 import { adaptMeasurementResult } from './resultAdapter'
+import { updateActivities } from '../updates/activity'
+
+/** 每轮独占一个活动资格，取消后仍等待实际请求结束再释放。 */
+interface CloudRound {
+  /** 当前采集与云端任务的关联身份。 */
+  captureId: string
+  /** 本轮提交方式。 */
+  method: ContactMethod
+  /** 当前认证代次选择的真实模型。 */
+  model: Rsp.Models.AvailableModel
+  /** 本轮认证代次。 */
+  generation: number
+  /** 完整写链及独立查询的实际在途数量。 */
+  pending: number
+  /** 业务终止或明确取消，不代表请求已经停止。 */
+  finished: boolean
+  /** 只释放当前轮的重载阻止资格。 */
+  release(): void
+}
 
 export interface CloudMeasurementState {
   phase: 'idle' | 'creating' | 'uploading' | 'submitting' | 'observing' | 'terminal' | 'error'
@@ -30,7 +49,7 @@ export const emptyCloudMeasurementState = (): CloudMeasurementState => ({ phase:
 
 export function createCloudMeasurementWorkflow(options: CloudWorkflowOptions) {
   let state = emptyCloudMeasurementState()
-  let round: { captureId: string; method: ContactMethod; model: Rsp.Models.AvailableModel; generation: number } | null = null
+  let round: CloudRound | null = null
   let visible = false
   let disposed = false
   let attempted = false
@@ -42,9 +61,23 @@ export function createCloudMeasurementWorkflow(options: CloudWorkflowOptions) {
   const schedule = options.setTimeout ?? ((callback, delay) => setTimeout(callback, delay))
   const clear = options.clearTimeout ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>))
   const current = (value = round) => !disposed && value != null && value === round && options.auth.isAuthenticatedAt(value.generation)
-  function publish(patch: Partial<CloudMeasurementState>) { if (!current()) return; state = { ...state, ...patch }; options.onChange(state) }
+  /** 已知终态或创建失败结束业务；非终态查询失败仍保留等待资格。 */
+  function publish(patch: Partial<CloudMeasurementState>) {
+    if (!current()) return
+    state = { ...state, ...patch }
+    if (round && (state.failure === 'creation' || state.task?.status === 'SUCCEEDED' || state.task?.status === 'FAILED')) {
+      round.finished = true
+      releaseFinishedRound(round)
+    }
+    options.onChange(state)
+  }
+  /** 请求真正结束且本轮已终止后才允许重载。 */
+  function releaseFinishedRound(value: CloudRound) {
+    if (value.finished && value.pending === 0) value.release()
+  }
   function stopTimer() { if (timer != null) clear(timer); timer = null }
   function cancel() {
+    if (round) { round.finished = true; releaseFinishedRound(round) }
     stopTimer(); operation?.abort(); operation = null; round = null; attempted = false; invalidated = false; querying = false; writesPaused = false
     state = emptyCloudMeasurementState(); if (!disposed) options.onChange(state)
   }
@@ -65,6 +98,7 @@ export function createCloudMeasurementWorkflow(options: CloudWorkflowOptions) {
     if (!current(value) || !visible || querying || operation != null || state.taskId == null) return
     const taskId = state.taskId
     querying = true
+    value!.pending += 1
     stopTimer()
     publish({ phase: 'observing', failure: null })
     try {
@@ -93,6 +127,8 @@ export function createCloudMeasurementWorkflow(options: CloudWorkflowOptions) {
       if (current(value)) publish({ phase: 'error', failure: 'query', message: '结果查询失败，请稍后重新获取' })
     } finally {
       if (current(value)) { operation = null; querying = false; planPoll() }
+      value!.pending -= 1
+      releaseFinishedRound(value!)
     }
   }
   return {
@@ -100,7 +136,8 @@ export function createCloudMeasurementWorkflow(options: CloudWorkflowOptions) {
     begin(captureId: string, method: ContactMethod, model: Rsp.Models.AvailableModel, generation: number) {
       cancel()
       if (!options.auth.isAuthenticatedAt(generation) || disposed) return
-      round = { captureId, method, model, generation }
+      const release = updateActivities.begin('MEASUREMENT_ROUND')
+      round = { captureId, method, model, generation, pending: 0, finished: false, release }
       publish({ captureId })
     },
     update(snapshot: FingertipSnapshot | BloodPressureSnapshot) {
@@ -118,6 +155,7 @@ export function createCloudMeasurementWorkflow(options: CloudWorkflowOptions) {
       attempted = true
       if (!visible) { publish({ phase: 'error', failure: 'creation', message: '由于未知错误，任务创建失败，请重新检测' }); return }
       const files = [{ logicalName: 'ppg', path: ppg.path }, ...(value!.method === 'chest' ? [{ logicalName: 'acc', path: acc!.path }] : [])]
+      value!.pending += 1
       void (async () => {
         try {
           publish({ phase: 'creating', message: '正在创建本次检测任务' })
@@ -152,6 +190,9 @@ export function createCloudMeasurementWorkflow(options: CloudWorkflowOptions) {
         } catch {
           if (!current(value)) return
           publish({ phase: 'error', failure: 'creation', message: '由于未知错误，任务创建失败，请重新检测' })
+        } finally {
+          value!.pending -= 1
+          releaseFinishedRound(value!)
         }
       })()
     },

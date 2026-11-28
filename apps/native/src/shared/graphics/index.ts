@@ -24,6 +24,8 @@ export {
   ProductTabIcon,
   ShieldCheck,
   SlidersHorizontal,
+  SquareCheckBig,
+  Upload,
   UserRound,
   X,
 } from './icons'

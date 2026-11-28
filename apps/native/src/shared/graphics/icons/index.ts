@@ -19,6 +19,8 @@ export {
   LoaderCircle,
   ShieldCheck,
   SlidersHorizontal,
+  SquareCheckBig,
+  Upload,
   UserRound,
   X,
 } from 'lucide-react-native'

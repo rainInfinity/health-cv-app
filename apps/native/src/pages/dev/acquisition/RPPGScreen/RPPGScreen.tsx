@@ -29,6 +29,7 @@ import { createAcquisitionLeaveGuard } from '@/app/navigation/acquisitionLeaveGu
 import { registerRPPGLeaveRequest } from '@/app/navigation/rppgNavigationGuard'
 import type { DevStackParamList } from '@/app/navigation/types'
 import type { RPPGMessageValues } from '@/pages/dev/acquisition/rppgMessages'
+import { updateActivities } from '@/app/updates/activity'
 import {
   accumulateRPPGHeartRateSnapshot,
   createEmptyRPPGHeartRateSummary,
@@ -243,19 +244,23 @@ export function RPPGScreen() {
     return () => clearInterval(timer)
   }, [snapshot.measurementStartedAtElapsedNanos, snapshot.phase])
 
+  /** 授权和命令准备也占用更新活动，直到真实异步操作结束。 */
   async function runCommand(command: () => Promise<unknown>): Promise<void> {
     if (client == null || busy) return
     setBusy(true)
     setCameraCommandPending(true)
     setLocalError(null)
+    let releaseActivity: (() => void) | undefined
     const operation = (async () => {
       try {
+        releaseActivity = updateActivities.begin('CAPTURE_PREPARING')
         await command()
         if (mounted.current) updateSnapshot(client.getSnapshot())
         await refreshArtifacts()
       } catch (error) {
         if (mounted.current) setLocalError(readErrorCode(error))
       } finally {
+        releaseActivity?.()
         if (mounted.current) setBusy(false)
       }
     })()

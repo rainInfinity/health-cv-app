@@ -142,6 +142,9 @@ const typography = {
   roles: {
     pageTitle: { fontSize: 24, lineHeight: 32, fontWeight: '600' },
     sectionTitle: { fontSize: 18, lineHeight: 24, fontWeight: '600' },
+    /** 更新弹窗的居中标题与紧凑说明沿用设计稿层级。 */
+    dialogTitle: { fontSize: 22, lineHeight: 30, fontWeight: '600' },
+    dialogBody: { fontSize: 14, lineHeight: 22, fontWeight: '400' },
     body: { fontSize: 16, lineHeight: 24, fontWeight: '400' },
     label: { fontSize: 14, lineHeight: 20, fontWeight: '500' },
     caption: { fontSize: 12, lineHeight: 18, fontWeight: '400' },
@@ -158,7 +161,17 @@ export const lightTheme = {
   /** 以 dp 表示的通用间距刻度。 */
   spacing: { xxs: 4, xs: 8, sm: 12, md: 16, lg: 20, xl: 24, xxl: 32, xxxl: 40, xxxxl: 48 },
   /** 页面及卡片布局角色，窄屏阈值与 Demo 一致。 */
-  layout: { narrowMaxWidth: 359, pageGutter: 24, pageGutterNarrow: 16, cardPadding: 16, cardPaddingCompact: 14, homeBottom: 20, homeBottomNarrow: 12, onboardingContentInset: 36, onboardingHeroStageHeight: 152, onboardingProgressGap: 6, permissionRowPadding: 18, permissionDescriptionGap: 6 },
+  layout: { narrowMaxWidth: 359, pageGutter: 24, pageGutterNarrow: 16, cardPadding: 16, cardPaddingCompact: 14, homeBottom: 20, homeBottomNarrow: 12, onboardingContentInset: 36, onboardingHeroStageHeight: 152, onboardingProgressGap: 6, permissionRowPadding: 18, permissionDescriptionGap: 6,
+    /** 更新弹窗的局部图形及进度尺寸，单位为 dp。 */
+    updateDialog: {
+      /** 顶部状态底图与线性图标的尺寸。 */
+      artworkSize: 64, artworkIconSize: 34,
+      /** 顶部淡青椭圆光晕的横纵半径。 */
+      glowRadiusX: 240, glowRadiusY: 160,
+      /** 真实下载比例的进度轨道厚度。 */
+      progressHeight: 6,
+    },
+  },
   /** 卡片、弹窗和 Toast 统一使用 lg，按钮使用 pill。 */
   radius: { sm: 4, md: 8, lg: 22, pill: 9999 },
   /** 通用线性操作图标；业务和反馈图标可采用面性图形。 */

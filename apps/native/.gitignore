@@ -39,3 +39,7 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Pushy 本地发布凭据与缓存
+.update
+.pushy

@@ -34,17 +34,23 @@
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.2",
     "react-native-svg": "15.15.4",
+    "react-native-update": "10.63.0",
     "styled-components": "^6.5.3",
     "zrender": "6.0.0"
   },
   "devDependencies": {
     "@types/react": "~19.2.2",
+    "hermes-compiler": "250829098.0.17",
+    "react-native-update-cli": "2.30.2",
     "typescript": "~6.0.3"
   },
   "scripts": {
     "start": "expo start",
     "android": "pnpm --filter @health-cv-app/acquisition run nitrogen && expo run:android",
-    "android:release": "pnpm --filter @health-cv-app/acquisition run nitrogen && cd android && env -u CI ./gradlew --no-daemon assembleRelease",
+    "android:release": "pnpm --filter @health-cv-app/acquisition run nitrogen && cd android && env -u CI NODE_ENV=production ./gradlew --no-daemon assembleRelease",
+    "pushy:bundle": "node scripts/pushy-android.cjs bundle",
+    "pushy:register": "node scripts/pushy-android.cjs register",
+    "pushy:publish": "node scripts/pushy-android.cjs publish",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "tsc --project tsconfig.test.json && node --experimental-strip-types --test tests/*.test.cjs"
   },

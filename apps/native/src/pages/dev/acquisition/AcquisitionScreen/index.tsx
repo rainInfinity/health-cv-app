@@ -35,6 +35,7 @@ import {
   localizeAcquisitionError,
 } from '@/pages/dev/acquisition/acquisitionMessages'
 import type { AcquisitionMessageValues } from '@/pages/dev/acquisition/acquisitionMessages'
+import { updateActivities } from '@/app/updates/activity'
 
 import {
   ActionGroup,
@@ -172,12 +173,15 @@ export function AcquisitionScreen() {
     setBusy(true)
     setLocalError(null)
     let outcome: CameraCommandOutcome = { succeeded: true }
+    let releaseActivity: (() => void) | undefined
     try {
+      releaseActivity = updateActivities.begin('CAPTURE_PREPARING')
       await command()
     } catch (error) {
       outcome = { succeeded: false, error }
       if (mounted.current) setLocalError(readErrorCode(error))
     } finally {
+      releaseActivity?.()
       if (mounted.current) {
         try {
           const files = await acquisitionClient.listArtifacts()

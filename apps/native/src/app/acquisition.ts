@@ -13,6 +13,7 @@ import type {
   CameraConfig,
   CameraDescriptor,
 } from '@health-cv-app/acquisition'
+import { updateActivities } from '@/app/updates/activity'
 
 /** 应用进程唯一的 Android 采集控制对象。 */
 export const acquisitionClient = createAcquisitionClient()
@@ -65,7 +66,9 @@ let cameraQueryRevision = 0
 /** 显式请求相机权限；成功后不自动枚举、查询或打开设备。 */
 export async function requestAcquisitionCameraPermission(): Promise<void> {
   const revision = ++cameraQueryRevision
+  let releaseActivity: (() => void) | undefined
   try {
+    releaseActivity = updateActivities.begin('CAPTURE_PREPARING')
     await acquisitionClient.requestCameraPermission()
     const current = cameraQueryAtom.get()
     if (revision === cameraQueryRevision) {
@@ -93,6 +96,8 @@ export async function requestAcquisitionCameraPermission(): Promise<void> {
       })
     }
     throw error
+  } finally {
+    releaseActivity?.()
   }
 }
 

@@ -72,9 +72,30 @@ function ToastLayer({ blocking, onRequestClose, children }: {
   )
 }
 
+/** 描述由更新协调器持有、让位于普通反馈的受控更新内容。 */
+export interface FeedbackUpdateModal {
+  /** 已包含遮罩和表面的更新内容，不得自行创建原生窗口。 */
+  content: ReactNode
+  /** 用户取消呈现，不取消正在执行的更新下载。 */
+  onCancel: () => void
+  /** 正在协调重载时禁止关闭及根页面的新操作。 */
+  reloading: boolean
+  /** 回执实际呈现；被业务反馈遮挡不等于更新窗口已经打开。 */
+  onVisibilityChange?: (visible: boolean) => void
+}
+
+/** 保留业务反馈接口，并接受根更新协调器的受控内容。 */
+export interface FeedbackHostProps {
+  /** 应用原有页面子树。 */
+  children: ReactNode
+  /** 普通弹窗或 Toast 存在时只让出呈现，不变更更新状态。 */
+  updateModal?: FeedbackUpdateModal | null
+}
+
 /** 将弹窗和 Toast 主机置于应用根下，供所有页面共享。 */
-export function FeedbackHost({ children }: { children: ReactNode }) {
+export function FeedbackHost({ children, updateModal = null }: FeedbackHostProps) {
   const theme = useTheme()
+  const reloading = updateModal?.reloading === true
   const sharedMessages = useStore(feedbackMessages)
   const toastLifecycleRef = useRef<SingleToastLifecycle | null>(null)
   if (toastLifecycleRef.current == null) toastLifecycleRef.current = new SingleToastLifecycle()
@@ -116,13 +137,13 @@ export function FeedbackHost({ children }: { children: ReactNode }) {
 
   /** 系统返回沿用调用方的关闭策略，不结束或取消业务操作。 */
   const dismissToastOnBack = useCallback(() => {
-    if (toast != null && (toast.dismissOnBack ?? toast.tone !== 'loading')) dismissToast(toast.id)
-  }, [dismissToast, toast])
+    if (!reloading && toast != null && (toast.dismissOnBack ?? toast.tone !== 'loading')) dismissToast(toast.id)
+  }, [dismissToast, reloading, toast])
 
   /** 所有非加载提示都允许点击外部关闭，不改变正在执行的业务。 */
   const dismissToastOnBackdrop = useCallback(() => {
-    if (toast != null && toast.tone !== 'loading') dismissToast(toast.id)
-  }, [dismissToast, toast])
+    if (!reloading && toast != null && toast.tone !== 'loading') dismissToast(toast.id)
+  }, [dismissToast, reloading, toast])
 
   /** 替换当前弹窗并保留调用方提供的明确操作。 */
   const showModal = useCallback((options: FeedbackModalOptions) => {
@@ -136,11 +157,12 @@ export function FeedbackHost({ children }: { children: ReactNode }) {
   }, [])
   /** 只取消一次当前弹窗，并在关闭后执行页面的取消语义。 */
   const cancelModal = useCallback(() => {
+    if (reloading) return
     const current = activeModal.current
     if (current == null) return
     dismissModal()
     current.onCancel?.()
-  }, [dismissModal])
+  }, [dismissModal, reloading])
 
   useEffect(() => () => toastLifecycle.dispose(), [toastLifecycle])
 
@@ -153,26 +175,47 @@ export function FeedbackHost({ children }: { children: ReactNode }) {
     error: theme.colors.feedback.error,
     information: theme.colors.feedback.information,
   } as const
+  const showUpdate = updateModal != null && modal == null && toast == null
+  const onUpdateVisibilityChange = updateModal?.onVisibilityChange
+  useEffect(() => {
+    onUpdateVisibilityChange?.(showUpdate)
+    return () => onUpdateVisibilityChange?.(false)
+  }, [onUpdateVisibilityChange, showUpdate])
+  const hideBackground = toast != null || modal != null || showUpdate || reloading
+  /** 系统返回只收起当前更新呈现，重载中的关闭请求不生效。 */
+  const cancelUpdate = () => {
+    if (!reloading) updateModal?.onCancel()
+  }
   return (
     <FeedbackContext.Provider value={context}>
-      <View style={{ flex: 1 }} accessibilityElementsHidden={toast != null} importantForAccessibility={toast != null ? 'no-hide-descendants' : 'auto'}>{children}</View>
-      {modal != null && (
+      <View
+        style={{ flex: 1 }}
+        pointerEvents={reloading ? 'none' : 'auto'}
+        accessibilityElementsHidden={hideBackground}
+        importantForAccessibility={hideBackground ? 'no-hide-descendants' : 'auto'}
+      >{children}</View>
+      {(modal != null || showUpdate) && (
         <Modal
           visible
           transparent
           animationType="fade"
           statusBarTranslucent
-          onRequestClose={cancelModal}
+          onRequestClose={modal != null ? cancelModal : cancelUpdate}
         >
-          <FeedbackDialog options={modal} onCancel={cancelModal} onAction={(action) => {
-            dismissModal()
-            void action.onPress?.()
-          }} />
+          <View style={{ flex: 1 }} pointerEvents={reloading ? 'none' : 'auto'}>
+            {modal != null ? (
+              <FeedbackDialog options={modal} onCancel={cancelModal} onAction={(action) => {
+                if (reloading) return
+                dismissModal()
+                void action.onPress?.()
+              }} />
+            ) : updateModal?.content}
+          </View>
         </Modal>
       )}
       {toast != null && (
         <ToastLayer blocking={toast.blocking !== false} onRequestClose={dismissToastOnBack}>
-          <ToastOverlay>
+          <ToastOverlay pointerEvents={reloading ? 'none' : 'auto'}>
             <Pressable
               style={StyleSheet.absoluteFill}
               onPress={dismissToastOnBackdrop}

@@ -14,6 +14,7 @@ function harness({ status = 'authenticated', modelFails = false } = {}) {
     if (request === '@react-navigation/native') return { useNavigation: () => ({ navigate: (name) => calls.push(['navigate', name]) }), useFocusEffect(callback) { cleanup = callback() } }
     if (request === '../bootstrap') return { appServices: services }
     if (request === '@/shared/components/FeedbackHost') return { useFeedback: () => ({ showToast(value) { notices.push(value) } }) }
+    if (request === '@/app/updates/activity') return require(`${base}app/updates/activity.js`)
     return load.call(this, request, parent, isMain)
   }
   const location = require.resolve(`${base}app/measurement/useMeasurementAccess.js`)

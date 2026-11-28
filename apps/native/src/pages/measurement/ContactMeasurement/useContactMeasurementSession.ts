@@ -12,6 +12,7 @@ import { appServices } from '@/app/bootstrap'
 import { useMeasurementAccess } from '@/app/measurement/useMeasurementAccess'
 import type { ContactMethod } from '@/app/measurement/cloudPlan'
 import type { FingertipCaptureController } from '../FingertipMeasurement/fingertipCapture'
+import { updateActivities } from '@/app/updates/activity'
 
 /** 接触式检测可显式保留已释放资源的同轮详情展示，未接入时沿用离页清理。 */
 interface ContactPresentationLifecycle {
@@ -149,7 +150,9 @@ export function useContactMeasurementSession({ method, display, placementReminde
     setBusy(true)
     setLocalError(null)
     setCloseFailed(false)
+    let releaseActivity: (() => void) | undefined
     try {
+      releaseActivity = updateActivities.begin('CAPTURE_PREPARING')
       try { await closeCurrent() } catch (error) {
         if (mounted.current) setCloseFailed(true)
         throw error
@@ -194,6 +197,7 @@ export function useContactMeasurementSession({ method, display, placementReminde
         setLocalError(getErrorCode(error))
       }
     } finally {
+      releaseActivity?.()
       preparing.current = false
       if (mounted.current) setBusy(false)
     }

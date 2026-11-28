@@ -10,6 +10,7 @@ import {
   type SensorKind,
   type SensorSnapshot,
 } from '@health-cv-app/acquisition'
+import { updateActivities } from '@/app/updates/activity'
 
 /** 首批可独立控制的 Android 传感器类型。 */
 export const sensorKinds: readonly SensorKind[] = [
@@ -112,7 +113,9 @@ export async function refreshSensorScreen(): Promise<void> {
 /** 以指定微秒间隔启动一种传感器。 */
 export async function startSensorCapture(kind: SensorKind, samplingPeriodMicros: number): Promise<void> {
   updateRecord(errorsAtom, kind, null)
-  await sensorClients[kind].startCapture({ samplingPeriodMicros })
+  const releaseActivity = updateActivities.begin('CAPTURE_PREPARING')
+  try { await sensorClients[kind].startCapture({ samplingPeriodMicros }) }
+  finally { releaseActivity() }
 }
 
 /** 停止指定类型并刷新其已完成文件引用。 */
