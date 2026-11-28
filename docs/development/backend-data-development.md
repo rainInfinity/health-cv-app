@@ -2,7 +2,7 @@
 
 ## 1. 合同依据与范围
 
-本文说明原生首页、接触式报告及历史的数据合同和消费边界。权威依据是后端 `health-service/docs/frontend-integration.md` 第 6、7 节及[测试环境 OpenAPI](https://test-backend.myhealthyclub.com/api/v1/openapi.json)；SDK 用法见[云端请求接口](cloud-client-api.md)，流程见[采集上传协议](acquisition-upload-protocol.md)。
+本文说明原生首页、接触式报告及历史的数据合同和消费边界。权威依据是后端 `health-service/docs/frontend-integration.md` 第 6、7 节及[测试环境 OpenAPI](http://117.72.36.218:11111/api/v1/openapi.json)；SDK 用法见[云端请求接口](cloud-client-api.md)，流程见[采集上传协议](acquisition-upload-protocol.md)。
 
 原先本文提出的 `capturedAt` 归档方案已被正式 **`submittedAt` 合同替代**，不得再发送、补造或依赖该字段。接口存在不表示目标渠道模型、制品和推理消费者已部署，也不表示真实人体采集或医学有效性已完成验证。
 

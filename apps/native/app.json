@@ -2,7 +2,7 @@
   "expo": {
     "name": "心沐",
     "slug": "health-cv-app",
-    "version": "1.0.0",
+    "version": "1.0.2",
     "newArchEnabled": true,
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -11,6 +11,7 @@
       "expo-secure-store",
       "./plugins/with-aliyun-gradle-repositories",
       "./plugins/with-pushy-android",
+      "./plugins/with-android-network-policy",
       "expo-localization",
       [
         "expo-audio",
@@ -46,6 +47,7 @@
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
       "package": "com.healthcvapp.mobile",
+      "versionCode": 3,
       "intentFilters": [
         {
           "action": "VIEW",

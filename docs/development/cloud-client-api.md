@@ -136,7 +136,7 @@ PATCH 中缺席字段表示不修改，显式 `null` 表示清空可空资料字
 
 ## OpenAPI 差异
 
-测试环境 [OpenAPI](https://test-backend.myhealthyclub.com/api/v1/openapi.json) 的 `ProfilePatchRequest.gender` schema 同时允许整数和 `null`，但其描述写明不能为 `null`。实现遵守接口描述及业务约束：`gender` 只能是 `0 | 1 | 2`；如需修正 schema，应在后端处理，不把矛盾扩散到调用方类型。
+测试环境 [OpenAPI](http://117.72.36.218:11111/api/v1/openapi.json) 的 `ProfilePatchRequest.gender` schema 同时允许整数和 `null`，但其描述写明不能为 `null`。实现遵守接口描述及业务约束：`gender` 只能是 `0 | 1 | 2`；如需修正 schema，应在后端处理，不把矛盾扩散到调用方类型。
 
 OpenAPI 对两个下载路由的 HTTP 200 只声明状态说明，没有声明 JSON schema 或二进制媒体载荷。调用方应按文件接口接收 Blob，并从响应头读取可用媒体类型和附件信息；只有错误状态才尝试解析 JSON 错误包装，不能将错误正文当成文件成功。
 
