@@ -41,11 +41,11 @@ import type { FeatureIllustrationKind } from '@/shared/graphics'
 
 ### 操作照片与页面专用插画
 
-功能卡和准备页通过 `app/measurement/operationPhotos.ts` 选择页面专用尺寸：`card` 为 480×480，`guide` 为 828×828，均由原图等比 Lanczos 缩小，不裁切、不改色。面部源图为 `op3.png`、指尖为 `op1.png`、贴胸为 `op2.png`；原图保留，运行时分别引用 `opN-card.png` 和 `opN-guide.png`，避免小卡片解码原始大图。`CapturePhoto` 在右侧 44% 图片区域使用原生 multiply，并以横纵 alpha 蒙版软化边缘，不用白色遮罩掩盖原图白底。
+功能卡和准备页通过 `app/measurement/operationPhotos.ts` 选择页面专用尺寸：`card` 为 480×480，`guide` 为 828×828，均由原图等比 Lanczos 缩小，不裁切、不调整颜色。面部源图为 `op3.png`、指尖为 `op1.png`、贴胸为 `op2.png`；原图和既有派生 PNG 保留供生成与官网预览使用，原生运行时仅引用同尺寸 `opN-card.webp` 和 `opN-guide.webp`，使用 WebP Q95 编码以减小完整热更新包。有损编码不改变图片尺寸，更新后仍需检查实际画质与加载。`CapturePhoto` 在右侧 44% 图片区域使用原生 multiply，并以横纵 alpha 蒙版软化边缘，不用白色遮罩掩盖原图白底。
 
 检测部位卡片的柔和阴影由外层圆角容器绘制，内层关闭自身阴影，仅负责圆角裁剪、渐变与照片乘色；阴影节点不与隔离混合层共用，避免 Android 合成时露出矩形硬边。
 
-更新源图后，在仓库根目录重新生成两档 PNG：
+更新源图后，在仓库根目录重新生成两档 PNG 与运行时 WebP：
 
 ```sh
 uv run --no-project --with pillow python - <<'PY'
@@ -55,8 +55,10 @@ root = Path('apps/native/assets')
 for name in ('op1', 'op2', 'op3'):
     with Image.open(root / f'{name}.png') as image:
         for kind, size in (('card', 480), ('guide', 828)):
-            image.resize((size, size), Image.Resampling.LANCZOS).save(
-                root / f'{name}-{kind}.png', optimize=True)
+            resized = image.resize((size, size), Image.Resampling.LANCZOS)
+            resized.save(root / f'{name}-{kind}.png', optimize=True)
+            resized.save(root / f'{name}-{kind}.webp',
+                         format='WEBP', quality=95, method=6)
 PY
 ```
 
