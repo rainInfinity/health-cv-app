@@ -100,7 +100,6 @@ function measurementPage(kind, guide) {
     <section class="guide-preparation" aria-label="检测前准备"><ol><li>${preparationIcon('<path d="m11 4-5 4H3v8h3l5 4V4Z"/><path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>')}<h2>打开声音</h2><p>听取引导</p></li>${guide.steps.map(([path, title, description]) => `<li>${preparationIcon(path)}<h2>${title}</h2><p>${description}</p></li>`).join('')}</ol></section>
     <footer class="guide-footer"><label class="guide-skip"><input type="checkbox" data-skip-guide="${kind}"><span>以后不再提示</span></label><button type="button" class="cta" data-action="measurement-preview">开始检测</button></footer>
   </main>
-  <div class="gesture"></div>
   </div>`;
 }
 

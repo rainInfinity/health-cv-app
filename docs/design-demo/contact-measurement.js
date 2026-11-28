@@ -48,7 +48,6 @@ function contactMeasurementPage(isBloodPressure) {
     </section>
   </main>
   <div class="finger-result-backdrop" hidden></div>
-  <div class="gesture"></div>
 </div>`;
 }
 

@@ -157,7 +157,7 @@ button:active:not(:disabled) { opacity: .78; }
 .device { position: relative; width: 390px; height: 844px; max-height: calc(100dvh - 144px); overflow: hidden; border-radius: 32px; background: var(--canvas); box-shadow: 0 16px 64px #26262616; isolation: isolate; }
 .device-screen { height: 100%; }
 .phone {
-  width: 100%; height: 100%; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; padding-bottom: 88px;
+  width: 100%; height: 100%; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; padding-bottom: 64px;
   background: var(--background-home);
 }
 .demo-sidebar, #sheet { scrollbar-width: none; }
@@ -224,10 +224,9 @@ button:active:not(:disabled) { opacity: .78; }
 .home-guest .pressure-number, .home-guest .lively-number strong { color: var(--muted); }
 .home-guest .risk-body .empty-state { font-size: var(--font-metric); line-height: var(--line-metric); font-weight: 600; color: var(--muted); }
 .home-guest .heart-halo::before, .home-guest .heart-halo::after { animation: none; }
-.phone > nav { position: absolute; bottom: 24px; left: 0; right: 0; height: 64px; display: flex; align-items: center; justify-content: space-around; background: white; border-top: 1px solid #E6E6E666; z-index: 5; }
+.phone > nav { position: absolute; bottom: 0; left: 0; right: 0; height: 64px; display: flex; align-items: center; justify-content: space-around; background: white; border-top: 1px solid #E6E6E666; z-index: 5; }
 .navitem { width: 64px; border: 0; background: transparent; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--muted); font-size: 12px; }
 .navitem.selected { color: var(--primary); font-weight: 600; }
-.gesture { position: absolute; bottom: 8px; left: calc(50% - 56px); width: 112px; height: 4px; border-radius: 9999px; background: var(--ink); z-index: 6; }
 /* 历史页沿用凹槽式区间选择，功能页不再提供分类切换。 */
 .function-tabs { position: relative; isolation: isolate; display: flex; gap: 4px; padding: 4px; margin-bottom: 16px; border: 0; border-radius: var(--radius-pill); background: var(--subtle); box-shadow: inset 2px 3px 6px color-mix(in srgb, var(--ink) 14%, transparent), inset -2px -2px 5px color-mix(in srgb, var(--surface) 90%, transparent); }
 .function-tabs::before { content: ''; position: absolute; z-index: -1; pointer-events: none; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 4px) / var(--tab-count, 2) - 4px); transform: translateX(calc(var(--tab-index, 0) * (100% + 4px))); border-radius: var(--radius-pill); background: var(--gradient-button); box-shadow: inset 0 1px 2px color-mix(in srgb, var(--surface) 65%, transparent), inset 0 -2px 3px color-mix(in srgb, var(--action) 28%, transparent), 0 2px 4px color-mix(in srgb, var(--action) 18%, transparent), var(--shadow); transition: transform 240ms cubic-bezier(.2, .8, .2, 1); }
@@ -541,7 +540,6 @@ button:active:not(:disabled) { opacity: .78; }
 .face-wave { display: block; flex: 1 0 128px; width: 100%; height: 0; min-height: 128px; }
 .face-measure-footer { margin-top: 16px; }
 .face-measure-footer .cta { width: 90%; margin: 0 auto; }
-.face-measurement > .gesture { position: static; flex-shrink: 0; margin: 0 auto 8px; }
 .face-measurement[data-phase="running"] .face-capture-status { color: var(--action); background: var(--brand-subtle); }
 .face-measurement[data-phase="running"] .face-elapsed { color: var(--action); }
 .face-measurement[data-phase="running"] .face-status-indicator { border: 0; }
@@ -555,7 +553,7 @@ button:active:not(:disabled) { opacity: .78; }
   .face-measure-footer { margin-top: 8px; }
 }
 @media (max-height: 600px) {
-  /* 极矮窗口由整页滚动承接内容，手势条保持在按钮下方。 */
+  /* 极矮窗口由整页滚动承接内容。 */
   .face-measure-main { min-height: min-content; }
 }
 @media (max-width: 389px) {
@@ -645,7 +643,6 @@ button:active:not(:disabled) { opacity: .78; }
 .finger-pagination > button[aria-current="true"]::before { clip-path: inset(0 0 round 3px); }
 .finger-pagination > button:active { background: var(--brand-subtle); }
 .finger-pagination > button:focus-visible, .finger-panel-slot:focus-visible { outline: 2px solid var(--action); outline-offset: -2px; }
-.contact-measurement > .gesture { position: static; flex-shrink: 0; margin: 0 auto 8px; }
 .contact-measurement:is([data-phase="covering"], [data-phase="running"], [data-phase="processing"], [data-phase="completed"]) .finger-state { background: var(--brand-subtle); color: var(--action); }
 .contact-measurement[data-phase="running"] .finger-countdown > time { color: var(--action); }
 .contact-measurement:is([data-phase="covering"], [data-phase="running"]) .face-status-indicator { border: 0; }
@@ -761,7 +758,6 @@ button:active:not(:disabled) { opacity: .78; }
 .result-risk-guidance p { margin-top: 8px; }
 .result-disclaimer { margin: 8px 0 16px; font-size: 12px; line-height: 20px; color: var(--muted); }
 .result-body > .result-disclaimer { margin-bottom: 0; text-align: center; }
-.phone:is(.fingertip-results, .blood-pressure-results) > .gesture { position: static; margin: 0 auto; }
 
 /* 血压使用一张双读数主卡，分段条表达固定样例所属区域，不作为连续量尺。 */
 .pressure-result-card { position: relative; overflow: hidden; padding: 20px 16px; }
@@ -828,7 +824,6 @@ button:active:not(:disabled) { opacity: .78; }
 .guide-skip input:checked { background: var(--primary); }
 .guide-skip input:checked::after { content: ''; width: 12px; height: 12px; background: var(--surface); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 8 2.5 2.5L12 5' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
 .guide-skip input:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
-.measurement-guide > .gesture { position: static; flex-shrink: 0; margin: 0 auto 8px; }
 @media (max-height: 740px) {
   .guide-main { gap: 12px; padding-top: 8px; padding-bottom: 16px; }
   .guide-preparation { padding: 16px 8px; }

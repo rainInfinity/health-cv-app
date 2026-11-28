@@ -66,7 +66,7 @@ export const bloodPressureResultsPage = `<div class="phone blood-pressure-result
       ${result.readings.map((item) => `<article class="result-interpretation"><div class="pressure-interpretation-heading"><h3>${item.label}</h3><div class="result-interpretation-reading"><strong>${item.value}</strong><span>mmHg</span></div></div><p>${item.text}</p></article>`).join('')}
       <article class="result-interpretation"><h3>日常建议</h3><p>保持规律作息、适量运动和均衡饮食，减少高盐食物，避免过度劳累。</p><p>建议在相近时间、安静休息后测量。如需确认血压情况，请使用经过验证的上臂式血压计；不要依据本次估计自行调整用药。</p></article>
     </section>
-  </main><div class="gesture"></div>
+  </main>
 </div>`;
 
 /** 无有效结果时不展示正常评估；低质量变体只保留固定的质量分。 */

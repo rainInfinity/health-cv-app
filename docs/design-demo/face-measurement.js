@@ -44,7 +44,6 @@ export const faceMeasurementPage = `<div class="phone face-measurement" data-pha
     <footer class="face-measure-footer"><button type="button" class="cta" data-action="face-measure-toggle">开始检测</button></footer>
     </section>
   </main>
-  <div class="gesture"></div>
 </div>`;
 
 /** 脉搏轮廓采用圆滑主峰与重搏波，不使用心电图的尖峰形态。 */

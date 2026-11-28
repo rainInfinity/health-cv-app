@@ -33,7 +33,6 @@ export const pages = {
 </button>
 <p class="desktop-note">轻触心沐，关心每一次心动。</p>
 </main>
-<div class="gesture"></div>
 </div>
   `,
   home: `
@@ -250,8 +249,6 @@ export const pages = {
 <span>我的</span>
 </div>
 </nav>
-<div class="gesture">
-</div>
 </div>
   `,
   functions: `
@@ -324,8 +321,6 @@ ${[
 <span>我的</span>
 </div>
 </nav>
-<div class="gesture">
-</div>
 </div>
   `,
   history: `
@@ -403,8 +398,6 @@ ${[
 <span>我的</span>
 </div>
 </nav>
-<div class="gesture">
-</div>
 </div>
   `,
   account: `
@@ -539,8 +532,6 @@ ${[
 <span>我的</span>
 </div>
 </nav>
-<div class="gesture">
-</div>
 </div>
   `,
   login: `
@@ -605,8 +596,6 @@ ${authBrand}
 <span>健康资料与采集授权，在相关功能中单独说明。</span>
 </div>
 </main>
-<div class="gesture">
-</div>
 </div>
 </section>
   `,
@@ -686,8 +675,6 @@ ${authBrand}
 <span>健康资料与采集授权，在相关功能中单独说明。</span>
 </div>
 </main>
-<div class="gesture">
-</div>
 </div>
 </section>
   `,
@@ -714,8 +701,6 @@ ${authBrand}
 </div>
 <div class="splashbottom">日常健康，从了解自己开始</div>
 </main>
-<div class="gesture">
-</div>
 </div>
   `,
   onboarding: `
@@ -849,8 +834,6 @@ ${authBrand}
 <p class="intro-footnote">估计与筛查结果仅供参考，不能替代医学诊断</p>
 </footer>
 </main>
-<div class="gesture">
-</div>
 </div>
   `,
   privacy: `
@@ -886,8 +869,6 @@ ${authBrand}
 <p class="intro-footnote">本页仅说明权限用途，不会发起系统授权</p>
 </footer>
 </main>
-<div class="gesture">
-</div>
 </div>
   `
 };

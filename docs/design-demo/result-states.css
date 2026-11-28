@@ -1,7 +1,7 @@
 /* 衍生结果沿用现有主题与卡片边界，成功态不受这些选择器影响。 */
-/* 短报告仍铺满手机高度，避免手势条随错误正文停在屏幕中间。 */
+/* 短报告仍铺满手机高度，保持错误正文与加载内容的布局。 */
 .phone[data-preview-state]:is(.fingertip-results, .blood-pressure-results) { display: flex; flex-direction: column; }
-.phone[data-preview-state] > .status, .phone[data-preview-state] > .result-topbar, .phone[data-preview-state] > .gesture { flex-shrink: 0; }
+.phone[data-preview-state] > .status, .phone[data-preview-state] > .result-topbar { flex-shrink: 0; }
 .phone[data-preview-state] > .result-report { flex: 1 0 auto; }
 .phone[data-preview-state] > .result-report-loading { display: flex; align-items: center; justify-content: center; flex: 1; min-height: 0; padding: 0; }
 .result-state-notice { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 20px 0; padding: 24px 16px; border: 1px solid color-mix(in srgb, var(--border) 65%, var(--surface)); border-radius: var(--radius); background: var(--surface); text-align: center; }
