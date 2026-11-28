@@ -817,7 +817,7 @@ internal class RPPGSession(
     }
 
     val lease = cameraLease
-    if (lease != null) {
+    if (lease != null && processor == null) {
       lease.close()
       cameraLease = null
     }
@@ -889,8 +889,6 @@ internal class RPPGSession(
       try {
         source.close()
         cameraSource = null
-        cameraLease?.close()
-        cameraLease = null
       } catch (closeError: Throwable) {
         originalError.addSuppressed(closeError)
       }
@@ -900,6 +898,10 @@ internal class RPPGSession(
       processor = null
     } catch (closeError: Throwable) {
       originalError.addSuppressed(closeError)
+    }
+    if (cameraSource == null && processor == null) {
+      cameraLease?.close()
+      cameraLease = null
     }
   }
 

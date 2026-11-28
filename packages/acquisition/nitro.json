@@ -9,6 +9,12 @@
     "androidCxxLibName": "NitroAcquisition"
   },
   "autolinking": {
+    "UpdateReloadControl": {
+      "android": {
+        "language": "kotlin",
+        "implementationClassName": "HybridUpdateReloadControl"
+      }
+    },
     "Acquisition": {
       "android": {
         "language": "kotlin",

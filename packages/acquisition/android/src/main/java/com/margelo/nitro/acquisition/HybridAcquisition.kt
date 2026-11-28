@@ -72,7 +72,7 @@ class HybridAcquisition : HybridAcquisitionSpec() {
   /** 按完整配置请求打开所选相机；桥接形状错误在触及控制器前返回结构化失败。 */
   override fun openCamera(config: CameraConfig): Promise<AcquisitionCommandResult> {
     val openVersion = controller.beginOpen(ownerId)
-    return Promise.async {
+    return captureCommand {
     try {
       controller.openCamera(config.toModel(), ownerId, openVersion)
     } catch (error: CameraConfigFailure) {
@@ -85,24 +85,29 @@ class HybridAcquisition : HybridAcquisitionSpec() {
   }
 
   /** 在预览就绪后创建单独的正式采集会话。 */
-  override fun startCapture(): Promise<AcquisitionCommandResult> = Promise.async {
+  override fun startCapture(): Promise<AcquisitionCommandResult> = captureCommand {
     controller.startCapture(ownerId)
   }
 
   /** 等待队列尾批和文件关闭后返回产物或结构化失败。 */
-  override fun stopCapture(): Promise<StopCaptureResult> = Promise.async {
+  override fun stopCapture(): Promise<StopCaptureResult> = updateReloadCommand(
+    "PPG_COMMAND",
+    { StopCaptureResult(Variant_NullType_AcquisitionArtifact.create(NullType.NULL), it.code.toNitroNullable(), it.message.toNitroNullable()) },
+  ) {
     controller.stopCapture(ownerId)
   }
 
   /** 结束采集后解绑相机并保留已完成文件。 */
   override fun closeCamera(): Promise<AcquisitionCommandResult> {
     controller.requestClose(ownerId)
-    return Promise.async { controller.closeCamera(ownerId) }
+    return captureCommand { controller.closeCamera(ownerId) }
   }
 
   /** 建立本实例指尖轮次；正式开始由原生覆盖门控驱动。 */
   override fun startFingertipCapture(config: FingertipCaptureConfig): Promise<FingertipStartResult> =
-    Promise.async { fingertipBridge.start(config.durationMillis) }
+    updateReloadCommand("PPG_COMMAND", {
+      FingertipStartResult(null.toNitroNullable(), it.code.toNitroNullable(), it.message.toNitroNullable())
+    }) { fingertipBridge.start(config.durationMillis) }
 
   /** 读取本实例指尖事实，未知轮次保持显式空值。 */
   override fun getFingertipSnapshot(): Variant_NullType_FingertipSnapshot =
@@ -111,7 +116,7 @@ class HybridAcquisition : HybridAcquisitionSpec() {
   /** 同步登记指定轮次的停止意图，再异步等待完整屏障。 */
   override fun stopFingertipCapture(captureId: String): Promise<AcquisitionCommandResult> {
     fingertipBridge.requestStop(captureId)
-    return Promise.async { fingertipBridge.stop(captureId) }
+    return captureCommand { fingertipBridge.stop(captureId) }
   }
 
   /** 订阅低频覆盖、阶段、正式计时与文件/资源事实。 */
@@ -130,7 +135,9 @@ class HybridAcquisition : HybridAcquisitionSpec() {
 
   /** 建立本实例血压轮次，覆盖与 IMU 只在原生联合准入后开窗。 */
   override fun startBloodPressureCapture(config: BloodPressureCaptureConfig): Promise<BloodPressureStartResult> =
-    Promise.async { bloodPressureBridge.start(config.durationMillis) }
+    updateReloadCommand("PPG_COMMAND", {
+      BloodPressureStartResult(null.toNitroNullable(), it.code.toNitroNullable(), it.message.toNitroNullable())
+    }) { bloodPressureBridge.start(config.durationMillis) }
 
   /** 读取本所有者血压低频事实，不触发设备副作用。 */
   override fun getBloodPressureSnapshot(): Variant_NullType_BloodPressureSnapshot =
@@ -139,7 +146,7 @@ class HybridAcquisition : HybridAcquisitionSpec() {
   /** 先同步登记本轮停止意图，再等待两源与相机／IMU 完整屏障。 */
   override fun stopBloodPressureCapture(captureId: String): Promise<AcquisitionCommandResult> {
     bloodPressureBridge.requestStop(captureId)
-    return Promise.async { bloodPressureBridge.stop(captureId) }
+    return captureCommand { bloodPressureBridge.stop(captureId) }
   }
 
   /** 订阅低频事实，不开放血压波形或原始 IMU 批次。 */
@@ -162,6 +169,12 @@ class HybridAcquisition : HybridAcquisitionSpec() {
   override fun removeListener(listenerId: Double) {
     controller.removeListener(listenerId)
   }
+
+  /** Promise 入队前登记命令，避免相机尚未取得租约时误放行。 */
+  private fun captureCommand(command: suspend () -> AcquisitionCommandResult): Promise<AcquisitionCommandResult> =
+    updateReloadCommand("PPG_COMMAND", {
+      AcquisitionCommandResult(it.code.toNitroNullable(), it.message.toNitroNullable())
+    }, command)
 
   /** 转换原生能力快照为 Nitro 可传输的数据结构。 */
   private fun ModelCameraCapabilities.toNitro() = CameraCapabilities(

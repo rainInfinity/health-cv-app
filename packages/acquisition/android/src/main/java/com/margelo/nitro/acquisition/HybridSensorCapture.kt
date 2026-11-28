@@ -36,7 +36,9 @@ class HybridSensorCapture : HybridSensorCaptureSpec() {
     kind: String,
     samplingPeriodMicros: Double,
     sessionId: String,
-  ): Promise<SensorCaptureCommandResult> = Promise.async {
+  ): Promise<SensorCaptureCommandResult> = updateReloadCommand(
+    "SENSOR_COMMAND", { commandResult(it.code, it.message) },
+  ) {
     try {
       runtime.controller(kind).startCapture(ownerId, sessionId, samplingPeriodMicros)
       commandResult()
@@ -49,7 +51,9 @@ class HybridSensorCapture : HybridSensorCaptureSpec() {
   }
 
   /** 停止调用时绑定的会话并等待文件关闭或结构化失败。 */
-  override fun stopCapture(kind: String, sessionId: String): Promise<SensorStopCaptureResult> = Promise.async {
+  override fun stopCapture(kind: String, sessionId: String): Promise<SensorStopCaptureResult> = updateReloadCommand(
+    "SENSOR_COMMAND", { stopResult(errorCode = it.code, errorMessage = it.message) },
+  ) {
     try {
       stopResult(artifact = runtime.controller(kind).stopCapture(ownerId, sessionId))
     } catch (error: CancellationException) {

@@ -138,3 +138,10 @@ dependencies {
   androidTestImplementation "androidx.test:runner:1.6.2"
   androidTestImplementation "androidx.test:core:1.6.1"
 }
+
+androidComponents {
+  onVariants(selector().all()) { variant ->
+    // 独立测试 APK 没有应用宿主提供 JNI，不能继承库产物的运行时排除规则。
+    variant.androidTest?.packaging?.jniLibs?.excludes?.set([])
+  }
+}

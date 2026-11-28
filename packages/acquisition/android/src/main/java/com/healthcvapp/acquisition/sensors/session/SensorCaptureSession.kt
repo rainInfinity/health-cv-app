@@ -2,6 +2,8 @@
 
 package com.healthcvapp.acquisition.sensors.session
 
+import com.healthcvapp.acquisition.updates.UpdateReloadGate
+import com.healthcvapp.acquisition.updates.UpdateReloadFailure
 import com.healthcvapp.acquisition.pipeline.DataHub
 import com.healthcvapp.acquisition.pipeline.DataHubOfferResult
 import com.healthcvapp.acquisition.sensors.model.SensorArtifact
@@ -72,6 +74,7 @@ internal class SensorCaptureSession(
   private var dataHub: DataHub<SensorSample>? = null
   private var closeResult: CompletableDeferred<SensorArtifact?>? = null
   private var artifact: SensorArtifact? = null
+  private var reloadActivity: AutoCloseable? = null
   private var count = 0L
   private var firstReceived: Long? = null
   private var lastReceived: Long? = null
@@ -86,6 +89,7 @@ internal class SensorCaptureSession(
   /** 独立入口保留先准备文件、自取起点、再注册监听的语义。 */
   suspend fun start() = lifecycleCommands.withLock {
     check(!observing && !closing)
+    acquireReloadActivity()
     try {
       prepareOutputLocked()
       synchronized(lock) {
@@ -104,6 +108,7 @@ internal class SensorCaptureSession(
   /** 只注册原生观测，不创建 CSV 或正式队列。 */
   suspend fun observe() = lifecycleCommands.withLock {
     check(!observing && !closing)
+    acquireReloadActivity()
     try {
       observeLocked()
     } catch (error: Throwable) {
@@ -126,11 +131,20 @@ internal class SensorCaptureSession(
   /** writer 准备期间观测继续，但正式保存入口保持关闭。 */
   suspend fun prepareOutput() = lifecycleCommands.withLock {
     try {
+      acquireReloadActivity()
       prepareOutputLocked()
     } catch (error: Throwable) {
       val cause = error.asSensorFailure("FILE_OPEN_FAILED", "传感器输出准备失败。")
       markFailed(cause)
       throw cause
+    }
+  }
+
+  /** 在设备注册和文件打开之前冻结重载，直到最后的发布／释放屏障结束。 */
+  private fun acquireReloadActivity() {
+    if (reloadActivity != null) return
+    reloadActivity = try { UpdateReloadGate.enter("SENSOR_ACTIVE") } catch (error: UpdateReloadFailure) {
+      throw SensorCaptureFailure(error.code, error.message ?: "更新重载期间不能启动传感器。", error)
     }
   }
 
@@ -336,6 +350,10 @@ internal class SensorCaptureSession(
       }
       result.completeExceptionally(synchronized(lock) { failure } ?: cause)
     } finally {
+      if (synchronized(lock) { released }) {
+        reloadActivity?.close()
+        reloadActivity = null
+      }
       synchronized(lock) {
         if (!released && closeResult === result) closeResult = null
       }

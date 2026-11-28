@@ -27,7 +27,10 @@ class HybridPassiveCapture : HybridPassiveCaptureSpec() {
   }
 
   /** 用户明确启用后启动前台服务，等待状态不打开相机。 */
-  override fun enable(): Promise<PassiveCaptureCommandResult> = Promise.async {
+  override fun enable(): Promise<PassiveCaptureCommandResult> = updateReloadCommand(
+    "PASSIVE_COMMAND",
+    { PassiveCaptureCommandResult(Variant_NullType_String.create(it.code), Variant_NullType_String.create(it.message ?: "更新期间不能启用无扰。")) },
+  ) {
     runtime.enable()
   }
 

@@ -72,22 +72,22 @@ class HybridRPPG : HybridRPPGSpec(), LifecycleEventListener {
   override fun getSnapshot(): RPPGSnapshot = runtime.snapshot.toNitro()
 
   /** 显式取得相机租约并打开原生前摄预览。 */
-  override fun openPreview(): Promise<RPPGCommandResult> = Promise.async {
+  override fun openPreview(): Promise<RPPGCommandResult> = captureCommand {
     runtime.openPreview().toNitro()
   }
 
   /** 显式开始正式观察；模型仅由该命令创建。 */
-  override fun start(): Promise<RPPGCommandResult> = Promise.async {
+  override fun start(): Promise<RPPGCommandResult> = captureCommand {
     runtime.start().toNitro()
   }
 
   /** 用户停止并等待相机、算法和完整记录队列收尾。 */
-  override fun stop(): Promise<RPPGCommandResult> = Promise.async {
+  override fun stop(): Promise<RPPGCommandResult> = captureCommand {
     runtime.stop().toNitro()
   }
 
   /** 页面离开时等待本 runtime 的相机和产物屏障关闭。 */
-  override fun close(): Promise<RPPGCommandResult> = Promise.async {
+  override fun close(): Promise<RPPGCommandResult> = captureCommand {
     val result = runtime.close()
     if (result.snapshot.phase == ModelRPPGSessionPhase.CLOSED) {
       reactContext.removeLifecycleEventListener(this@HybridRPPG)
@@ -168,6 +168,19 @@ class HybridRPPG : HybridRPPGSpec(), LifecycleEventListener {
       // 页面观察者失败不改变原生会话与文件输出。
     }
   }
+
+  /** 同步登记桥接命令，拒绝重载期间的新请求。 */
+  private fun captureCommand(command: suspend () -> RPPGCommandResult): Promise<RPPGCommandResult> =
+    updateReloadCommand("RPPG_COMMAND", {
+      RPPGCommandResult(
+        accepted = false,
+        snapshot = runtime.snapshot.toNitro(),
+        artifact = Variant_NullType_RPPGArtifact.create(NullType.NULL),
+        errorCode = it.code.toNitroNullable(),
+        errorMessage = it.message.toNitroNullable(),
+      )
+    }, command)
+
 
   /** 转换会话命令结果并保留失败时的权威错误状态。 */
   private fun RPPGSessionOperationResult.toNitro(): RPPGCommandResult {

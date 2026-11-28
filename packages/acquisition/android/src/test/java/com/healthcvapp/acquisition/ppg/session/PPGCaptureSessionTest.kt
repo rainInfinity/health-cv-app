@@ -44,6 +44,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.healthcvapp.acquisition.updates.UpdateReloadGate
+import com.healthcvapp.acquisition.updates.UpdateReloadFailure
 
 class PPGCaptureSessionTest {
   @Test
@@ -87,10 +89,12 @@ class PPGCaptureSessionTest {
     val stop = async { session.stop(finishedAtMillis = 500) }
     runCurrent()
     assertFalse(stop.isCompleted)
+    assertTrue(runCatching { UpdateReloadGate.prepare() }.exceptionOrNull() is UpdateReloadFailure)
     offerFrame(session, frameIndex)
     runCurrent()
     assertTrue(enteredPpgWrite.isCompleted)
     assertFalse(stop.isCompleted)
+    assertTrue(runCatching { UpdateReloadGate.prepare() }.exceptionOrNull() is UpdateReloadFailure)
 
     finishPpgWrite.complete(Unit)
     runCurrent()
@@ -98,6 +102,7 @@ class PPGCaptureSessionTest {
     assertFalse(stop.isCompleted)
     assertFalse(directory.resolve("acquisition/ppg/session-one/ppg.csv").exists())
     assertFalse(directory.resolve("acquisition/ppg/session-one/frame.csv").exists())
+    assertTrue(runCatching { UpdateReloadGate.prepare() }.exceptionOrNull() is UpdateReloadFailure)
 
     finishFrameWrite.complete(Unit)
     runCurrent()
@@ -118,6 +123,8 @@ class PPGCaptureSessionTest {
     assertEquals(2, frameFile.readLines().size)
     assertFalse(File(ppgFile.path + ".part").exists())
     assertFalse(File(frameFile.path + ".part").exists())
+    val reload = UpdateReloadGate.prepare()
+    UpdateReloadGate.release(reload)
   }
 
   /** 验证完成产物保留冻结配置、真实几何和分块布局。 */

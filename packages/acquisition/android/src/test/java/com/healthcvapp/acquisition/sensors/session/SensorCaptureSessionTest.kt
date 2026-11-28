@@ -35,9 +35,32 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.healthcvapp.acquisition.updates.UpdateReloadGate
+import com.healthcvapp.acquisition.updates.UpdateReloadFailure
 
 /** 覆盖停止并发、阻塞消费者和队列过载收尾。 */
 class SensorCaptureSessionTest {
+  /** 资格已冻结时，独立源不能注册硬件或创建 CSV。 */
+  @Test
+  fun reloadAdmissionPreventsIndependentSensorRegistration() = runTest {
+    withTemporaryDirectory { root ->
+      val adapter = FakeSessionSensorAdapter()
+      val session = session(
+        root, adapter, MutableSessionClock(), "reload-rejected", 2, 1,
+        CsvBatchWriterFactory(AcquisitionFileStore(), SensorCsvEncoder(SensorKind.ACCELEROMETER)),
+      )
+      val token = UpdateReloadGate.prepare()
+      try {
+        val failure = captureFailure { session.start() }
+        assertEquals("UPDATE_RELOADING", failure.code)
+        assertEquals(0, adapter.registrationCount)
+        assertTrue(root.walkTopDown().none { it.isFile })
+      } finally {
+        UpdateReloadGate.release(token)
+      }
+    }
+  }
+
   @Test
   fun `concurrent stop waits for writer and publishes the drained tail batch`() = runTest {
     withTemporaryDirectory { root ->
@@ -70,6 +93,7 @@ class SensorCaptureSessionTest {
       assertTrue(partialFile.isFile)
       assertFalse(completedFile.exists())
       assertFalse(adapter.hasListener)
+      assertTrue(runCatching { UpdateReloadGate.prepare() }.exceptionOrNull() is UpdateReloadFailure)
 
       releaseWriter.complete(Unit)
       val firstArtifact = firstStop.await()

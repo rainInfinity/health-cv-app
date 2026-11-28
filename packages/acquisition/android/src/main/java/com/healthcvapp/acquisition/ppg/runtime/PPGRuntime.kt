@@ -4,18 +4,27 @@ package com.healthcvapp.acquisition.ppg.runtime
 
 import android.content.Context
 import com.facebook.react.bridge.ReactContext
+import com.facebook.react.uimanager.ThemedReactContext
 
 /** 持有应用进程唯一的主动 PPG 控制器。 */
 internal object PPGRuntime {
   private val lock = Any()
   private var controller: PPGController? = null
+  private var ownerContext: ReactContext? = null
 
-  /** 按 ReactContext 创建或返回共享控制器实例。 */
+  /** 按应用级 ReactContext 共享控制器，不把视图主题包装识别成新宿主。 */
   fun get(context: Context): PPGController {
-    val reactContext = context as? ReactContext
-      ?: throw IllegalArgumentException("采集控制器需要 ReactContext。")
+    val reactContext = when (context) {
+      is ThemedReactContext -> context.reactApplicationContext
+      is ReactContext -> context
+      else -> throw IllegalArgumentException("采集控制器需要 ReactContext。")
+    }
     return synchronized(lock) {
-      controller ?: PPGController(reactContext).also { controller = it }
+      if (ownerContext !== reactContext) {
+        ownerContext = reactContext
+        controller = PPGController(reactContext)
+      }
+      checkNotNull(controller)
     }
   }
 }

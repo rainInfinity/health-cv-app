@@ -2,6 +2,7 @@
 
 package com.healthcvapp.acquisition.ppg.session
 
+import com.healthcvapp.acquisition.updates.UpdateReloadGate
 import com.healthcvapp.acquisition.camera.CameraFrameMetadata
 import com.healthcvapp.acquisition.ppg.correlation.FrameCorrelationFailure
 import com.healthcvapp.acquisition.ppg.correlation.FrameMetadataCorrelator
@@ -69,6 +70,7 @@ internal class PPGCaptureSession(
   private var dataHub: DataHub<PPGCaptureRecord>? = null
   private var failure: PPGCaptureFailure? = null
   private var artifact: PPGArtifact? = null
+  private var reloadActivity: AutoCloseable? = null
   init {
     require(capacity > 0 && batchSize in 1..capacity) { "invalid DataHub capacity or batch size" }
     require(flushIntervalMillis > 0) { "flushIntervalMillis must be positive" }
@@ -87,6 +89,7 @@ internal class PPGCaptureSession(
   suspend fun prepare() = commands.withLock {
     synchronized(lock) {
       check(phase == Phase.NEW) { "capture session can only start once" }
+      reloadActivity = UpdateReloadGate.enter("PPG_FILES_PENDING")
       phase = Phase.PREPARING
     }
 
@@ -156,6 +159,8 @@ internal class PPGCaptureSession(
     output.close()
     synchronized(lock) { phase = Phase.COMPLETED }
     cleanupScope.cancel()
+    reloadActivity?.close()
+    reloadActivity = null
   }
 
   /** 在进入帧处理作用域时登记正式帧；返回负值表示该帧不属于本次采集。 */
@@ -331,6 +336,8 @@ internal class PPGCaptureSession(
         }
       }
       cleanupScope.cancel()
+      reloadActivity?.close()
+      reloadActivity = null
       completed
     } catch (error: Throwable) {
       val stopFailure = error as? PPGCaptureFailure
@@ -418,6 +425,8 @@ internal class PPGCaptureSession(
       }
     } finally {
       cleanupComplete.complete(Unit)
+      reloadActivity?.close()
+      reloadActivity = null
       cleanupScope.cancel()
     }
   }

@@ -1,5 +1,8 @@
 /** 公开采集控制、低频事实与独立有界展示脉搏类型，不暴露原始像素或记录。 */
 
+export { UpdateReloadClient, UpdateReloadError, createUpdateReloadClient } from './updates/client'
+export type { UpdateReloadSnapshot } from './native/UpdateReloadControl.nitro'
+
 export {
   RPPGClient,
   RPPGError,

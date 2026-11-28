@@ -29,10 +29,19 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.healthcvapp.acquisition.updates.UpdateReloadFailure
+import com.healthcvapp.acquisition.updates.UpdateReloadGate
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** 应用进程内唯一的被动服务控制器。 */
-internal class PassiveCaptureRuntime internal constructor(context: Context) {
+internal class PassiveCaptureRuntime internal constructor(
+  context: Context,
+  private val startService: (Context) -> Unit = {
+    ContextCompat.startForegroundService(it, Intent(it, PassiveCaptureService::class.java))
+  },
+  private val checkConditions: (Context) -> Pair<String, String>? = PassiveCaptureNotifications::availabilityFailure,
+  private val ensureChannel: (Context) -> Unit = PassiveCaptureNotifications::ensureChannel,
+) {
   private val applicationContext = context.applicationContext
   private val preferences = applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
   private val lock = Any()
@@ -40,8 +49,9 @@ internal class PassiveCaptureRuntime internal constructor(context: Context) {
   private val mainHandler = Handler(Looper.getMainLooper())
   private val listenerIds = AtomicLong(0L)
   private val listeners = ConcurrentHashMap<Double, (PassiveCaptureSnapshot) -> Unit>()
+  private val stateObservers = ConcurrentHashMap<Any, () -> Unit>()
   /** 当前真实服务对象；空值表示没有运行中的服务。 */
-  private var service: PassiveCaptureService? = null
+  private var service: PassiveCaptureServiceControl? = null
   /** 前台服务首次启动完成时通知启用命令的屏障。 */
   private var pendingStart: CompletableDeferred<PassiveCaptureCommandResult>? = null
   /** 已持久化配置；不会据此推断服务正在运行。 */
@@ -57,11 +67,23 @@ internal class PassiveCaptureRuntime internal constructor(context: Context) {
   /** 最近一次命令或设备错误。 */
   private var errorCode: String? = null
   private var errorMessage: String? = null
+  /** 仅在当前原生进程内存在，不写入任何持久存储。 */
+  private var reloadToken: String? = null
+  private var handoffConfig: PassiveCaptureConfig? = null
+  private var handoffReady = false
+  private var reloadEnvironment: Any? = null
 
   /** 返回服务真实快照，并异步核对正在运行所需的系统条件。 */
   fun getSnapshot(): PassiveCaptureSnapshot {
     synchronized(lock) { service }?.verifyConditions()
     return synchronized(lock) { snapshotLocked() }
+  }
+
+  /** 原生控制器的事实订阅独立于会在重载前清理的 JS 服务订阅。 */
+  fun observeState(observer: () -> Unit): AutoCloseable {
+    val key = Any()
+    stateObservers[key] = observer
+    return AutoCloseable { stateObservers.remove(key) }
   }
 
   /** 注册低频状态监听并立即发送真实快照。 */
@@ -81,6 +103,7 @@ internal class PassiveCaptureRuntime internal constructor(context: Context) {
   fun setConfig(value: PassiveCaptureConfig): PassiveCaptureCommandResult {
     validateConfig(value)?.let { return commandResult(it.first, it.second) }
     synchronized(lock) {
+      if (UpdateReloadGate.isReloading()) return commandResult("UPDATE_RELOADING", "更新交接期间不能修改配置。")
       if (service != null || state == PassiveCaptureState.STARTING || state == PassiveCaptureState.STOPPING) {
         return commandResult("SERVICE_RUNNING", "请先关闭被动采集，再修改周期或正式测量时长。")
       }
@@ -101,30 +124,36 @@ internal class PassiveCaptureRuntime internal constructor(context: Context) {
     return commandResult()
   }
 
-  /** 用户明确启用后启动相机类型前台服务；等待完成不打开相机。 */
+  /** 用户命令与更新关闭、恢复共用串行入口。 */
   suspend fun enable(): PassiveCaptureCommandResult = commandMutex.withLock {
+    if (UpdateReloadGate.isReloading()) return@withLock commandResult("UPDATE_RELOADING", "更新交接期间不能启用采集。")
+    enableLocked()
+  }
+
+  /** 调用方已持有命令锁；恢复同样等待真实服务启动结果。 */
+  private suspend fun enableLocked(restoring: Boolean = false): PassiveCaptureCommandResult {
     synchronized(lock) {
       if (state == PassiveCaptureState.WAITING ||
         state == PassiveCaptureState.OBSERVING ||
         state == PassiveCaptureState.MEASURING
       ) {
-        return@withLock commandResult()
+        return commandResult()
       }
       if (service != null || state == PassiveCaptureState.STOPPING) {
-        return@withLock commandResult("SERVICE_BUSY", "被动采集服务正在完成上一次操作。")
+        return commandResult("SERVICE_BUSY", "被动采集服务正在完成上一次操作。")
       }
     }
-    validateConfig(getSnapshot().config)?.let { return@withLock commandResult(it.first, it.second) }
+    validateConfig(getSnapshot().config)?.let { return commandResult(it.first, it.second) }
     try {
-      PassiveCaptureNotifications.ensureChannel(applicationContext)
+      if (!restoring) ensureChannel(applicationContext)
     } catch (error: Throwable) {
-      return@withLock commandResult(
+      return commandResult(
         "NOTIFICATION_CHANNEL_FAILED",
         error.message ?: "无法创建被动采集通知渠道。",
       )
     }
-    PassiveCaptureNotifications.availabilityFailure(applicationContext)?.let {
-      return@withLock commandResult(it.first, it.second)
+    checkConditions(applicationContext)?.let {
+      return commandResult(it.first, it.second)
     }
 
     val ready = CompletableDeferred<PassiveCaptureCommandResult>()
@@ -139,17 +168,14 @@ internal class PassiveCaptureRuntime internal constructor(context: Context) {
     }
 
     try {
-      ContextCompat.startForegroundService(
-        applicationContext,
-        Intent(applicationContext, PassiveCaptureService::class.java),
-      )
+      startService(applicationContext)
     } catch (error: Throwable) {
       val details = "FOREGROUND_SERVICE_START_FAILED" to (error.message ?: "系统拒绝启动相机前台服务。")
       failStart(details.first, details.second)
-      return@withLock commandResult(details.first, details.second)
+      return commandResult(details.first, details.second)
     }
 
-    withTimeoutOrNull(SERVICE_START_TIMEOUT_MILLIS) { ready.await() }
+    return withTimeoutOrNull(SERVICE_START_TIMEOUT_MILLIS) { ready.await() }
       ?: run {
         val details = "FOREGROUND_SERVICE_START_TIMEOUT" to "系统未在限定时间内确认被动服务启动。"
         failStart(details.first, details.second)
@@ -159,6 +185,7 @@ internal class PassiveCaptureRuntime internal constructor(context: Context) {
 
   /** 先停止服务接收事件，再等待当前 RPPG 会话收尾并释放相机。 */
   suspend fun disable(): PassiveCaptureCommandResult = commandMutex.withLock {
+    revokePendingHandoff()
     val activeService = synchronized(lock) { service }
     if (activeService == null) {
       synchronized(lock) {
@@ -203,8 +230,9 @@ internal class PassiveCaptureRuntime internal constructor(context: Context) {
     PassiveVideoArtifactStore(applicationContext).listVideoArtifacts()
 
   /** 服务成功进入前台后建立等待状态并完成启用屏障。 */
-  fun onServiceReady(startedService: PassiveCaptureService) {
+  fun onServiceReady(startedService: PassiveCaptureServiceControl): Boolean {
     synchronized(lock) {
+      if (pendingStart == null || state != PassiveCaptureState.STARTING) return false
       service = startedService
       state = PassiveCaptureState.WAITING
       sessionId = null
@@ -215,6 +243,7 @@ internal class PassiveCaptureRuntime internal constructor(context: Context) {
       pendingStart?.complete(commandResult())
       pendingStart = null
       dispatch(snapshotLocked())
+      return true
     }
   }
 
@@ -269,7 +298,7 @@ internal class PassiveCaptureRuntime internal constructor(context: Context) {
   }
 
   /** 服务完整收尾后清除运行事实；失败状态保留给界面展示。 */
-  fun onServiceStopped(stoppedService: PassiveCaptureService) {
+  fun onServiceStopped(stoppedService: PassiveCaptureServiceControl) {
     synchronized(lock) {
       if (service !== stoppedService) return
       service = null
@@ -281,6 +310,112 @@ internal class PassiveCaptureRuntime internal constructor(context: Context) {
         errorMessage = null
       }
       dispatch(snapshotLocked())
+    }
+  }
+
+  /** 瞬时状态只用于展示；最终判定还须经过服务的解锁串行入口。 */
+  fun updateBusyReason(): String? = synchronized(lock) {
+    when (state) {
+      PassiveCaptureState.STARTING -> "PASSIVE_STARTING"
+      PassiveCaptureState.OBSERVING -> "PASSIVE_OBSERVING"
+      PassiveCaptureState.MEASURING -> "PASSIVE_MEASURING"
+      PassiveCaptureState.STOPPING -> "PASSIVE_STOPPING"
+      PassiveCaptureState.FAILED -> if (service != null) "PASSIVE_RESOURCES_PENDING" else null
+      else -> null
+    }
+  }
+
+  /** 只接受当前空闲事实，不排队等待任何启停或测量结束。 */
+  suspend fun prepareReload(environment: Any): String {
+    if (!commandMutex.tryLock()) throw UpdateReloadFailure("PASSIVE_COMMAND", "无扰启停命令尚未结束。")
+    var acquired: String? = null
+    try {
+      updateBusyReason()?.let { throw UpdateReloadFailure(it, "无扰正在采集或完成资源收尾。") }
+      val activeService = synchronized(lock) { service }
+      val previousConfig = synchronized(lock) { if (state == PassiveCaptureState.WAITING && service != null) config else null }
+      val acquire = {
+        UpdateReloadGate.prepare().also {
+          acquired = it
+          synchronized(lock) {
+            reloadToken = it
+            handoffConfig = previousConfig
+            handoffReady = false
+            reloadEnvironment = environment
+          }
+        }
+      }
+      val token = if (activeService != null) activeService.stopForUpdate(acquire) else acquire()
+      if (synchronized(lock) { service != null }) {
+        throw UpdateReloadFailure("PASSIVE_STOP_FAILED", "无扰服务未确认关闭。")
+      }
+      listeners.clear()
+      return token
+    } catch (error: Throwable) {
+      acquired?.let { token ->
+        synchronized(lock) { reloadToken = null; handoffConfig = null; handoffReady = false; reloadEnvironment = null }
+        UpdateReloadGate.release(token)
+        val failure = error as? UpdateReloadFailure
+          ?: UpdateReloadFailure("PASSIVE_STOP_FAILED", error.message ?: "无扰服务未能安全关闭。")
+        update(PassiveCaptureState.FAILED, reason = failure.code, error = failure.code to checkNotNull(failure.message))
+      }
+      throw (error as? UpdateReloadFailure
+        ?: UpdateReloadFailure("PASSIVE_STOP_FAILED", error.message ?: "无扰服务未能安全关闭。"))
+    } finally {
+      commandMutex.unlock()
+    }
+  }
+
+  /** 显式关闭立即撤销尚未消费的恢复意图，迟到的前台通知没有开启资格。 */
+  fun revokePendingHandoff() {
+    val token = synchronized(lock) {
+      handoffConfig = null
+      handoffReady = false
+      reloadToken.also { reloadToken = null; reloadEnvironment = null }
+    }
+    token?.let(UpdateReloadGate::release)
+  }
+
+  /** 重载失败仍只使用本次资格；后台保留一次等待前台的机会。 */
+  suspend fun cancelReload(token: String, isForeground: () -> Boolean) = commandMutex.withLock {
+    if (!UpdateReloadGate.owns(token) || synchronized(lock) { reloadToken != token }) {
+      throw UpdateReloadFailure("UPDATE_TOKEN_INVALID", "更新交接资格已失效。")
+    }
+    synchronized(lock) { handoffReady = true }
+    restoreHandoffLocked(isForeground)
+  }
+
+  /** 新根或前台可重复通知；资格在首次前台尝试前消费，失败不重试。 */
+  suspend fun completeHandoff(environment: Any, isForeground: () -> Boolean) = commandMutex.withLock {
+    synchronized(lock) {
+      if (reloadToken == null || (reloadEnvironment === environment && !handoffReady)) return@withLock
+      handoffReady = true
+    }
+    restoreHandoffLocked(isForeground)
+  }
+
+  private suspend fun restoreHandoffLocked(isForeground: () -> Boolean) {
+    val token = synchronized(lock) { reloadToken } ?: return
+    val saved = synchronized(lock) { handoffConfig }
+    if (saved != null && (!synchronized(lock) { handoffReady } || !isForeground())) return
+    synchronized(lock) {
+      reloadToken = null
+      handoffConfig = null
+      handoffReady = false
+      reloadEnvironment = null
+      if (saved != null) config = saved
+    }
+    try {
+      if (saved != null) {
+        val result = enableLocked(restoring = true)
+        val code = result.errorCode?.asSecondOrNull()
+        if (code != null) {
+          val message = result.errorMessage?.asSecondOrNull() ?: "无扰恢复失败，服务保持关闭。"
+          update(PassiveCaptureState.FAILED, reason = code, error = code to message)
+          throw UpdateReloadFailure(code, message)
+        }
+      }
+    } finally {
+      UpdateReloadGate.release(token)
     }
   }
 
@@ -314,8 +449,9 @@ internal class PassiveCaptureRuntime internal constructor(context: Context) {
 
   private fun dispatch(snapshot: PassiveCaptureSnapshot) {
     mainHandler.post {
-      for ((id, listener) in listeners) dispatch(id, snapshot)
+      stateObservers.values.forEach { it() }
     }
+    for (id in listeners.keys) dispatch(id, snapshot)
   }
 
   private fun dispatch(id: Double, snapshot: PassiveCaptureSnapshot) {

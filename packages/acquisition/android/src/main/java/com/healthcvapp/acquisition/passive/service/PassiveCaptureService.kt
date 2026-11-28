@@ -43,6 +43,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.healthcvapp.acquisition.passive.runtime.PassiveCaptureServiceControl
+import com.healthcvapp.acquisition.updates.UpdateReloadFailure
 import kotlinx.coroutines.withContext
 
 /** 一次后台 RPPG 会话的停止请求及 terminal 状态屏障。 */
@@ -71,7 +73,7 @@ private data class PassiveSessionStop(
 )
 
 /** Android 前台服务；等待期间不绑定或占用相机。 */
-class PassiveCaptureService : LifecycleService() {
+class PassiveCaptureService : LifecycleService(), PassiveCaptureServiceControl {
   private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   private val eventMutex = Mutex()
   private val shutdownMutex = Mutex()
@@ -103,7 +105,7 @@ class PassiveCaptureService : LifecycleService() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     super.onStartCommand(intent, flags, startId)
     if (intent?.action == ACTION_DISABLE) {
-      serviceScope.launch { stopForUser() }
+      serviceScope.launch { runtime.disable() }
       return START_NOT_STICKY
     }
     if (!acceptingEvents) startForegroundWaiting()
@@ -112,7 +114,6 @@ class PassiveCaptureService : LifecycleService() {
 
   /** 立即前台化后进入等待状态；整个阶段都不启动相机。 */
   private fun startForegroundWaiting() {
-    PassiveCaptureNotifications.ensureChannel(applicationContext)
     PassiveCaptureNotifications.availabilityFailure(applicationContext)?.let { (code, message) ->
       runtime.onServiceStartFailed(code, message)
       stopSelf()
@@ -141,7 +142,13 @@ class PassiveCaptureService : LifecycleService() {
       cycleGate = PassiveCycleGate(secondsToNanos(config.intervalSeconds))
       synchronized(captureEventLock) { acceptingEvents = true }
       registerScreenReceiver()
-      runtime.onServiceReady(this)
+      if (!runtime.onServiceReady(this)) {
+        synchronized(captureEventLock) { acceptingEvents = false }
+        unregisterScreenReceiver()
+        removeForegroundNotification()
+        stopSelf()
+        return
+      }
       updateNotification(PassiveCaptureState.WAITING)
     } catch (error: Throwable) {
       val message = error.message ?: "系统拒绝启动相机前台服务。"
@@ -152,7 +159,7 @@ class PassiveCaptureService : LifecycleService() {
   }
 
   /** 在应用重新进入时异步核对运行所需权限和通知渠道。 */
-  fun verifyConditions() {
+  override fun verifyConditions() {
     serviceScope.launch {
       eventMutex.withLock {
         if (!acceptingEvents) return@withLock
@@ -164,7 +171,7 @@ class PassiveCaptureService : LifecycleService() {
   }
 
   /** 用户从应用命令或通知操作关闭服务并等待当前会话资源屏障。 */
-  suspend fun stopForUser() = withContext(Dispatchers.Main.immediate) {
+  override suspend fun stopForUser() = withContext(Dispatchers.Main.immediate) {
     eventMutex.withLock {
       shutdownMutex.withLock {
         if (!acceptingEvents && capture == null) {
@@ -193,6 +200,25 @@ class PassiveCaptureService : LifecycleService() {
       }
     }
   }
+
+  /** 与解锁共用串行边界；只能冻结等待，不得中断已经获准的会话。 */
+  override suspend fun stopForUpdate(acquire: () -> String): String =
+    withContext(Dispatchers.Main.immediate) {
+      eventMutex.withLock {
+        if (!acceptingEvents || capture != null || runtime.updateBusyReason() != null) {
+          throw UpdateReloadFailure("PASSIVE_BUSY", "无扰正在观察、测量或完成启停。")
+        }
+        val token = acquire()
+        synchronized(captureEventLock) { acceptingEvents = false }
+        unregisterScreenReceiver()
+        runtime.update(PassiveCaptureState.STOPPING, reason = "UPDATE_RELOAD")
+        // waiting 不持有相机或文件；通知移除和服务停止回报仍须真实完成。
+        removeForegroundNotification()
+        runtime.onServiceStopped(this@PassiveCaptureService)
+        stopSelf()
+        token
+      }
+    }
 
   /** 条件失效时停止接收解锁事件，收尾后保留错误并要求用户重新启用。 */
   private suspend fun stopForConditionFailure(failure: Pair<String, String>) =

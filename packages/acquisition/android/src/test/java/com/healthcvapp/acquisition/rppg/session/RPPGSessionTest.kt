@@ -57,10 +57,63 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.healthcvapp.acquisition.updates.UpdateReloadGate
+import com.healthcvapp.acquisition.updates.UpdateReloadFailure
 
 /** 覆盖主动会话从预览到正式结果发布的用户可见状态转换。 */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RPPGSessionTest {
+
+  /** 更新先获得资格时，真实被动会话不能调用相机分析绑定。 */
+  @Test
+  fun reloadWinningAdmissionPreventsPassiveCameraStart() = runTest {
+    withFixture(backgroundScope, testScheduler, sessionSource = RPPGSessionSource.PASSIVE) { fixture ->
+      val token = UpdateReloadGate.prepare()
+      try {
+        val result = fixture.session.startAnalysisOnly("unlock-after-reload")
+        assertFalse(result.accepted)
+        assertEquals(0, fixture.camera.analysisOnlyOpenCalls)
+        assertEquals(0, fixture.processorCreations.get())
+      } finally {
+        UpdateReloadGate.release(token)
+      }
+    }
+  }
+
+  /** 解锁已取得实际相机资格时，更新必须拒绝且不能停止该会话。 */
+  @Test
+  fun passiveUnlockWinningAdmissionRejectsReloadWithoutStoppingSession() = runTest {
+    withFixture(backgroundScope, testScheduler, sessionSource = RPPGSessionSource.PASSIVE) { fixture ->
+      assertTrue(fixture.session.startAnalysisOnly("unlock-before-reload").accepted)
+      val failure = runCatching { UpdateReloadGate.prepare() }.exceptionOrNull()
+      assertEquals("CAMERA_ACTIVE", (failure as? UpdateReloadFailure)?.code)
+      assertEquals(1, fixture.camera.analysisOnlyOpenCalls)
+      assertEquals(0, fixture.camera.closeCalls)
+      assertEquals(RPPGSessionPhase.OBSERVING, fixture.session.snapshot.phase)
+    }
+  }
+
+  /** 命令已请求停止仍不能越过真实相机释放屏障。 */
+  @Test
+  fun reloadWaitsForActualCameraCloseBarrier() = runTest {
+    withFixture(backgroundScope, testScheduler) { fixture ->
+      assertTrue(fixture.session.openPreview().accepted)
+      val closed = CompletableDeferred<Unit>()
+      fixture.camera.closeGate = closed
+      val stop = async { fixture.session.stop() }
+      try {
+        runCurrent()
+        assertFalse(stop.isCompleted)
+        val failure = runCatching { UpdateReloadGate.prepare() }.exceptionOrNull()
+        assertEquals("CAMERA_ACTIVE", (failure as? UpdateReloadFailure)?.code)
+      } finally {
+        closed.complete(Unit)
+      }
+      assertTrue(stop.await().accepted)
+      val token = UpdateReloadGate.prepare()
+      UpdateReloadGate.release(token)
+    }
+  }
 
   /** 相机停帧也必须清除逐搏值，之后的旧处理器结果不得使其复活。 */
   @Test

@@ -3,6 +3,7 @@
 package com.healthcvapp.acquisition.storage.csv
 
 import com.healthcvapp.acquisition.storage.AcquisitionFileStore
+import com.healthcvapp.acquisition.updates.UpdateReloadGate
 import java.io.BufferedWriter
 import java.io.File
 import java.io.IOException
@@ -13,6 +14,7 @@ import java.io.OutputStreamWriter
 internal class CsvBatchWriter<T>(
   outputStream: OutputStream,
   private val encoder: CsvRowEncoder<T>,
+  private val reloadActivity: AutoCloseable? = null,
 ) : BatchWriter<T> {
   private var output: BufferedWriter? = BufferedWriter(OutputStreamWriter(outputStream, Charsets.UTF_8))
   private val rowBuffer = StringBuilder(128)
@@ -27,6 +29,7 @@ internal class CsvBatchWriter<T>(
       output = null
       try {
         writer.close()
+        reloadActivity?.close()
       } catch (closeError: Throwable) {
         if (closeError !== error) error.addSuppressed(closeError)
       }
@@ -54,6 +57,7 @@ internal class CsvBatchWriter<T>(
     val writer = output ?: return
     output = null
     writer.close()
+    reloadActivity?.close()
   }
 }
 
@@ -63,5 +67,12 @@ internal class CsvBatchWriterFactory<T>(
   private val encoder: CsvRowEncoder<T>,
 ) : BatchWriterFactory<T> {
   /** 创建文件并将流所有权交给 CSV writer。 */
-  override fun open(file: File): BatchWriter<T> = CsvBatchWriter(fileStore.createNewOutput(file), encoder)
+  override fun open(file: File): BatchWriter<T> {
+    val activity = UpdateReloadGate.enter("FILES_PENDING")
+    val stream = try { fileStore.createNewOutput(file) } catch (error: Throwable) {
+      activity.close()
+      throw error
+    }
+    return CsvBatchWriter(stream, encoder, activity)
+  }
 }
