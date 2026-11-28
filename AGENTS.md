@@ -77,6 +77,7 @@
 ### design-demo 目录规则
 
 - 修改 `docs/design-demo/` 内的文件前，必须先读取并遵守 [design-demo/AGENTS.md](docs/design-demo/AGENTS.md)；该文件集中维护设计稿的文案、布局、动态效果、脉搏波交互与验证范围，不在项目级规则中重复维护。
+- 修改完后仅在端口 `4173` 启动，不要新开端口。
 
 ### OpenSpec 编写约束
 
