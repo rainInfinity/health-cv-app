@@ -15,6 +15,7 @@
 
 # Nitrogen 生成代码
 /packages/acquisition/nitrogen/generated/
+/packages/cloud-sync/nitrogen/generated/
 
 # TypeScript 缓存
 *.tsbuildinfo

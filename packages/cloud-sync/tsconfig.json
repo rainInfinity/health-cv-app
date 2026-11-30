@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "lib": ["ES2022", "DOM"], "module": "preserve",
+    "moduleResolution": "bundler", "strict": true, "skipLibCheck": true,
+    "noEmit": true, "baseUrl": ".", "paths": {"@/*": ["src/*"]}, "ignoreDeprecations": "6.0"
+  },
+  "include": ["src/**/*.ts"]
+}

@@ -30,6 +30,9 @@ importers:
       '@health-cv-app/cloud-client':
         specifier: workspace:*
         version: link:../../packages/cloud-client
+      '@health-cv-app/cloud-sync':
+        specifier: workspace:*
+        version: link:../../packages/cloud-sync
       '@nanostores/i18n':
         specifier: ^1.3.3
         version: 1.3.3(nanostores@1.5.5)
@@ -168,6 +171,25 @@ importers:
         specifier: ^1.20.0
         version: 1.20.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
     devDependencies:
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/cloud-sync:
+    dependencies:
+      '@health-cv-app/acquisition':
+        specifier: workspace:*
+        version: link:../acquisition
+      react-native:
+        specifier: '*'
+        version: 0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1)
+      react-native-nitro-modules:
+        specifier: ^0.37.1
+        version: 0.37.1(react-native@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))(react@19.2.3)
+    devDependencies:
+      nitrogen:
+        specifier: 0.37.1
+        version: 0.37.1(react-native@0.86.3(@babel/core@7.29.7(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.3)(supports-color@8.1.1))(react@19.2.3)
       typescript:
         specifier: ~6.0.3
         version: 6.0.3

@@ -1,0 +1,9 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "cxxNamespace": ["cloudsync"],
+  "ios": {"iosModuleName": "NitroCloudSync"},
+  "android": {"androidNamespace": ["cloudsync"], "androidCxxLibName": "NitroCloudSync"},
+  "autolinking": {"CloudSync": {"android": {"language": "kotlin", "implementationClassName": "HybridCloudSync"}}},
+  "ignorePaths": ["**/node_modules", "nitrogen/generated"],
+  "gitAttributesGeneratedFlag": false
+}

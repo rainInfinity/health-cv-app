@@ -5,6 +5,7 @@
   "dependencies": {
     "@health-cv-app/acquisition": "workspace:*",
     "@health-cv-app/cloud-client": "workspace:*",
+    "@health-cv-app/cloud-sync": "workspace:*",
     "@nanostores/i18n": "^1.3.3",
     "@nanostores/persistent": "^1.3.5",
     "@nanostores/react": "^2.0.1",
@@ -46,8 +47,8 @@
   },
   "scripts": {
     "start": "expo start",
-    "android": "pnpm --filter @health-cv-app/acquisition run nitrogen && expo run:android",
-    "android:release": "pnpm --filter @health-cv-app/acquisition run nitrogen && cd android && env -u CI NODE_ENV=production ./gradlew --no-daemon assembleRelease",
+    "android": "pnpm --filter @health-cv-app/acquisition run nitrogen && pnpm --filter @health-cv-app/cloud-sync run nitrogen && expo run:android",
+    "android:release": "pnpm --filter @health-cv-app/acquisition run nitrogen && pnpm --filter @health-cv-app/cloud-sync run nitrogen && cd android && env -u CI NODE_ENV=production ./gradlew --no-daemon assembleRelease",
     "pushy:bundle": "node scripts/pushy-android.cjs bundle",
     "pushy:register": "node scripts/pushy-android.cjs register",
     "pushy:publish": "node scripts/pushy-android.cjs publish",
