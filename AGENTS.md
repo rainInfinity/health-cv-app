@@ -79,6 +79,11 @@
 - 修改 `docs/design-demo/` 内的文件前，必须先读取并遵守 [design-demo/AGENTS.md](docs/design-demo/AGENTS.md)；该文件集中维护设计稿的文案、布局、动态效果、脉搏波交互与验证范围，不在项目级规则中重复维护。
 - 修改完后仅在端口 `4173` 启动，不要新开端口。
 
+### Pushy 上传与发布
+
+- 涉及 Pushy 原生包上传登记、热更新打包发布、基准绑定、内容指纹排查或相关流程修改前，必须先阅读并遵守 [Android Pushy 上传与发布](docs/development/pushy-release.md)。
+- 上传与分发使用同一份归档 APK；纯 JS／资源更新优先走 PPK，依赖新原生能力时发布新 APK 基准。登录、上传、发布、设备安装须取得对应授权，阅读文档不视为授权。
+
 ### OpenSpec 编写约束
 
 - proposal、design、specs 和 tasks 只覆盖已确认需求、核心流程及必要限制，不主动补充生产级验收要求。

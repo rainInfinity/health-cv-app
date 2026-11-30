@@ -12,7 +12,7 @@ const client = createCloudClient({
 });
 ```
 
-`getAccessToken` 是同步读取当前内存 Access Token 的回调；Axios 请求拦截器在每次受保护请求前调用它。注册、登录、刷新和登出不读取或附带 Access Token。密码与令牌只通过对应请求体或 `Authorization: Bearer` 发送，不放入 URL。SDK 的单次方法只发起一个后端请求，不自动刷新、重发、重试、轮询、上传后提交或创建后查询；会话协调由应用 auth 模块负责。
+`getAccessToken` 是 SDK 的同步凭据来源；Android 应用由原生 broker 为每次受保护调用取得私有 `CloudRequestOptions.accessToken`，该值优先于回调，避免并发轮换时将请求与错误凭据版本配对。注册、登录、刷新和登出不附带 Access Token。密码与令牌只通过对应请求体或 `Authorization: Bearer` 发送，不放入 URL、普通状态或缓存。SDK 单次方法不自动刷新、重发、重试、轮询或串联任务；Android 会话和单飞刷新权威位于 `packages/cloud-sync`，`app/auth` 只投影公开状态。
 
 每个方法可单独传入 `signal` 和 `timeoutMs`。请求失败以 `CloudClientError` reject，`kind` 为 `api`、`network`、`timeout`、`cancelled` 或 `protocol`；HTTP 状态与后端业务 `code` 分开保留，可取得的 `requestId` 和 `Retry-After` 也会保留。错误对象不携带 Axios 配置、原始响应或请求载荷。
 
@@ -39,7 +39,7 @@ const client = createCloudClient({
 | `measurements.latest` | `GET /measurements/latest` | Bearer | 返回固定五键，各为最新有效记录或 `null`，不填默认读数。 |
 | `measurements.list` | `GET /measurements` | Bearer | 必填 `metric/from/to`，可选 `offset/limit`；只返回一页 `items/total/offset/limit`。 |
 
-提交请求示例：
+Android 应用提交请求示例（配置值仅为示例，实际由原生读取）：
 
 ```json
 {
@@ -49,11 +49,34 @@ const client = createCloudClient({
     "durationMs": 30001
   },
   "clientMetadata": {
-    "deviceModel": "Pixel 9",
-    "brand": "Google",
-    "appVersion": "2.4.1",
-    "custom": {
-      "appBuild": 42
+    "schemaVersion": 1,
+    "collectedAt": "2026-11-29T03:40:00Z",
+    "device": {
+      "brand": "google",
+      "manufacturer": "Google",
+      "model": "Pixel 9"
+    },
+    "os": {
+      "name": "android",
+      "version": "16",
+      "apiLevel": 36
+    },
+    "app": {
+      "version": "1.0.2",
+      "buildNumber": "3"
+    },
+    "screen": {
+      "widthPx": 1080,
+      "heightPx": 2424,
+      "density": 2.75,
+      "densityDpi": 440
+    },
+    "hardware": {
+      "totalMemoryBytes": 11274289152,
+      "availableProcessorCount": 8,
+      "supportedAbis": ["arm64-v8a"],
+      "socManufacturer": null,
+      "socModel": null
     }
   }
 }
@@ -61,7 +84,28 @@ const client = createCloudClient({
 
 提交接口兼容不传请求体。省略整个请求体、发送 `{}` 或将 `clientMetadata` 设为 `null`，均表示未提供元数据；`clientMetadata: {}` 是有效的空对象。`clientMetadata` 必须是 JSON 对象或 `null`，其他类型会被拒绝。服务端将其作为独立任务快照保存，不返回给普通用户查询；它是客户端自报信息，不证明设备身份。不要提交密码、令牌或其他敏感信息。SDK 调用形式为 `tasks.submit(taskId, request?, options?)`。
 
-`measurement` 与 `clientMetadata` 独立，可以省略或传 `null`，表示未知；非空对象必须同时提供 `captureMethod`（`fingertip | fingertip_chest`）、`captureMode`（`active`）和实际正式窗口 `durationMs`。后端要求时长为 `1–9223372036854775807` 的严格整数毫秒，拒绝空对象、缺项、额外字段及非法值，并返回 `422 / INVALID_INPUT`。应用使用原生实际时长，不以目标三十秒代替；SDK 不添加默认值、不转换数值，也不新增 `capturedAt`、`submittedAt` 或身份／版本覆盖字段。JS `number` 的精确整数范围小于后端整数上限，调用方应提供可精确表达的实际毫秒值。
+`measurement` 与 `clientMetadata` 独立，可以省略或传 `null` 表示未知；非空 `measurement` 对象必须完整提供三项。接触式为 `fingertip | fingertip_chest`、`active` 和实际正整数 `durationMs`；面部为 `face`、`active | passive`，正式时长允许 0。未进入正式测量的正常观察超时明确发送 0，不当作缺失。应用使用原生首次逻辑停止时冻结的实际整数毫秒，不以目标时长代替；SDK 不添加默认值、转换数值或新增身份／版本覆盖字段，调用方应提供 JS 可精确表达的整数。
+
+### Android 应用的客户端配置快照
+
+`packages/cloud-sync` 公开 `ClientMetadata` 与 `collectClientMetadata(): Promise<ClientMetadata | null>`。指尖／血压在必需文件上传完成、首次提交前读取一次；面部／无扰从同一原生采集器直接读取，不要求 JS 或可见 Activity。`collectedAt` 是这次配置读取的 UTC ISO 8601 时间，不是测量或服务端提交时间。RPPG 在请求前将对象或明确 `null` 与提交意图保存到已有同步记录，恢复原草稿复用已保存值；缺键旧记录仅在仍允许提交时惰性读取，不补传已提交或终态任务。
+
+| 字段 | 非空类型与含义 |
+| --- | --- |
+| `schemaVersion`、`collectedAt` | 固定整数 `1`、UTC ISO 8601 字符串。 |
+| `device.brand/manufacturer/model` | 系统原始字符串，不推断市场名称。 |
+| `os.name/version/apiLevel` | 固定 `android`、系统版本字符串、整数 API 等级。 |
+| `app.version/buildNumber` | 实际安装包版本名称、十进制字符串构建号；不取源码常量、待下载版本或热更新版本。 |
+| `screen.widthPx/heightPx` | 主屏当前显示模式、自然方向的正整数像素，不是应用窗口或相机尺寸。 |
+| `screen.density/densityDpi` | 主屏配置的正数逻辑密度、正整数逻辑 DPI，不是物理 DPI 或英寸。 |
+| `hardware.totalMemoryBytes` | 内核可访问总内存的正整数字节数，不是剩余内存或商品标注容量。 |
+| `hardware.availableProcessorCount` | 当前进程可用处理器正整数数量，不等于物理核心总数。 |
+| `hardware.supportedAbis` | 保留系统优先顺序的字符串数组，无可用项为 `null`。 |
+| `hardware.socManufacturer/socModel` | API 31 及以上系统提供的芯片字符串；不支持或未知为 `null`。 |
+
+五个分组始终存在；除 `schemaVersion/collectedAt/os.name` 外，字段未知或读取失败均为 `null`，空白及系统 `unknown` 不冒充有效配置。整份调用不可用则发送 `clientMetadata=null`，不阻断有效测量，也不重试采集。读取期间取消、换号或暂停后不得用迟到配置继续旧轮提交。
+
+快照只用于任务留档，不是算法必需输入、设备身份或实测性能证据；不包含唯一标识、账号、凭据、位置、设备昵称、安装列表、帧率、剩余内存、电量或温度，不申请额外危险权限。后端不向普通查询返回完整元数据，普通任务查询成功也不证明后端保存了哪些元数据。通用 SDK 仍可省略该字段或传自定义 JSON 对象，不自动采集或依赖 `cloud-sync`；新增 Nitro 方法须随完整 Android 安装包发布，不能只对旧包下发 JS。
 
 详情的 `measurement` 为已冻结三项或 `null`；草稿和缺少采集属性的旧任务保留 `null`。任务摘要、列表和提交响应不含该字段，不从模型或算法补造采集属性。`result` 仍为原始 `Record<string, unknown>` 或 `null`，不在 SDK 内解析场景成员、推断指标或改写键名。
 
@@ -94,8 +138,8 @@ const page: Rsp.Measurements.MeasurementPage =
 | `recordId` | 稳定字符串 `<taskId>:<metric>`；同任务不同指标分别标识。 |
 | `taskId`、`metric` | 关联任务主键与上述五种指标之一。 |
 | `submittedAt` | 服务端冻结提交时刻的北京时间原字符串，如 `2026-11-22 08:30:00`；不是采集开始、创建或完成时刻，不新增 `capturedAt`。 |
-| `captureMethod` | `fingertip`、`fingertip_chest` 或 `null`，旧任务来源未知时保留 `null`。 |
-| `captureMode` | `active` 或 `null`。 |
+| `captureMethod` | `fingertip`、`fingertip_chest`、`face` 或 `null`；旧任务未知保持 `null`。 |
+| `captureMode` | `active`、`passive` 或 `null`；无扰只用于面部来源。 |
 | `durationMs` | 实际毫秒数或 `null`；不补目标时长。 |
 | `readings` | `{ code: string, value: number, unit: string }[]`；不舍入、限幅、换单位或改名。 |
 | `quality` | `{ score: number, threshold: number }` 或 `null`，只保留实际合法质量。 |
@@ -123,6 +167,15 @@ const page: Rsp.Measurements.MeasurementPage =
 进度通过单次请求的 `onProgress({ loadedBytes, totalBytes? })` 提供，字节数来自 Axios 事件，总量无法可靠取得时省略。SDK 不合成百分比或定时进度，上传到 100% 后仍可能返回业务错误。请求结束或取消后不再发出迟到进度；`signal` 只终止本地传输，不撤销已到达服务端的操作，进度也不代表云端处理或上层落盘。
 
 不存在普通用户的管理模型、任务取消、任务删除或文件列表接口。不要调用 `/manager/...`，也不要把取消本地传输描述成服务端撤销任务。
+
+### Android RPPG 原生同步
+
+产品主动／无扰分别精确选择目录 `rppg.active.offline.hr`／`rppg.passive.offline.hr` 的真实非示例模型，核对必需输入 `session/pulse/hr/beat`。原生用文件流顺序上传 `session.json`、`pulse.csv`、`hr.csv`、`beat.csv`，逐份持久保存匹配的回执，四份确认后才提交 `face`、原生来源和实际时长。采集前固定账号归属；旧无归属产物、Dev 本地模式及中断会话不登记。
+
+创建请求前保存意图，响应后立即保存 taskId；创建回执未知不自动重建或按列表认领。已知 taskId 恢复先查详情：DRAFT 才续传缺回执的原文件；SUBMITTED／RUNNING 不再写入；终态不重放。提交未知及 409 先查原任务，版本冲突不创建替代项。同名重传可能增加文件历史，不能承诺精确一次。进度保存在原账号 SQLite 记录，不含凭据或完整结果；退出暂停，原账号重新确认登录才恢复，不自动启用无扰。
+
+最终 RPPG 心率来自关联任务顶层 `result.hr`，同时核对 `sessionId/source` 及采集属性；不从实时均值或逐搏填补。无 `quality/output_files` 不补评分、不下载不存在的输出。NO_VALID_SIGNAL 不新增健康记录；有效结果只触发既有健康接口重取，仍按 submittedAt 归档，quality=null 不阻断有效读数。后台提交后结束写链，前台启动／恢复从持久待核对项读取原任务，可见观察才进行非重叠轮询。
+
 
 ## 分页、时间与空值
 

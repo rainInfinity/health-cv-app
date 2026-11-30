@@ -14,10 +14,11 @@ apps/native/
 └── app.json          # CNG 应用配置
 packages/
 ├── acquisition/      # Android 原生采集及 TypeScript 客户端
-└── cloud-client/     # 普通渠道 HTTP 与文件接口
+├── cloud-sync/       # Android 持久 RPPG 同步、原生认证、任务配置快照及后台执行
+└── cloud-client/     # 普通渠道单次 HTTP 与文件接口
 ```
 
-`packages/measurement` 不属于当前目录。现行接触式云端业务归 `apps/native/src/app/measurement`；`app/rppg` 和 `pages/measurement` 分别承担本地摘要与页面展示，不另建跨端业务包。
+`packages/measurement` 不属于当前目录。接触式云端业务归 `apps/native/src/app/measurement`；产品 RPPG 的持久写链归 `cloud-sync`，应用负责当前轮观察、真实结果适配及健康查询失效；`app/rppg` 仍保留本地预览摘要。
 
 使用 pnpm workspace；不预建 WeApp、中央 `contracts`、独立状态包、跨端 UI 包或没有使用方的公共模块。组件目录、`@/` 别名和样式组织遵守前端开发约定，不在此重复维护。
 
@@ -27,14 +28,14 @@ packages/
 
 | 模块 | 职责 |
 | --- | --- |
-| `bootstrap.ts`、`runtime-config.ts`、`providers/` | 读取显式服务配置，组装云端客户端、认证、QueryClient、测量依赖、主题和反馈；缺配置时保留面部与独立开发本地能力，产品接触式检测不可启动。 |
+| `bootstrap.ts`、`runtime-config.ts`、`providers/` | 读取显式服务配置，组装云端客户端、原生认证投影、QueryClient、测量依赖、主题和反馈；缺配置时保留独立开发本地能力，产品云端测量不可启动。 |
 | `navigation/`、`startup/` | 根栈、产品 Tab、开发子栈、静态开屏、两步引导、深链与相机离页守卫。 |
 | `auth/`、`query/` | 认证恢复、刷新与退出；按认证代次隔离的资料、模型、任务及健康查询；健康区间的整段分页与失效，不存完整采样。 |
 | `i18n/`、`preferences/`、`storage/` | 文案与格式化、小型非敏感偏好及 MMKV 存储引擎；注册引擎后再创建持久化 Store。当前产品固定简体中文。 |
 | `acquisition.ts`、`sensors.ts`、`passive-capture.ts` | 原生客户端与低频状态组装，不缓存完整采样或接管原生生命周期。 |
 | `measurement/`、`rppg/` | 入口及操作图片、身份／用途／显式场景门控、同轮采集后的创建／顺序上传／自动提交、可见任务观察和真实报告适配；本地 RPPG 摘要与有界脉搏仍独立，不据采集事实直接产生健康记录。 |
 
-认证令牌由 `expo-secure-store` 按规范化服务地址与渠道隔离保存，普通 Store 不保存密码或令牌。认证状态与凭据、刷新、退出及缓存隔离的详细合同见[认证会话](../development/native-auth-session.md)。
+Android 令牌由 `cloud-sync` 的唯一原生会话 broker 通过 Keystore 加密内部记录保存，普通 Store 不保存密码或令牌；Expo SecureStore 只用于受控读取和清理升级前凭据。认证代次、单飞刷新、退出及安全交接见[认证会话](../development/native-auth-session.md)。
 
 ### `src/pages`：用户界面
 
@@ -97,14 +98,31 @@ Axios 负责传输、超时、取消、封套解包和结构化错误；不刷�
 
 应用认证状态、React Query、Nano Stores 和页面反馈不进入通信包；完整信号也不进入查询缓存。
 
+## 原生持久同步：`packages/cloud-sync`
+
+公开 TypeScript 入口提供配置、认证命令／快照、当前账号同步列表、恢复、终态核对、低频订阅及 `collectClientMetadata()`；元数据调用返回类型化对象或 `null`，不向调用方暴露桥内 JSON 字符串。Nitro 桥不拥有网络任务生命周期。Android `ContentProvider` 在 React 启动前注册 `RPPGDeliveries` 接收者，进程启动和恢复补扫具有可信本地上下文的正常四文件；旧产物及独立 Dev 会话不补归属。
+
+| 原生实现 | 职责 |
+| --- | --- |
+| `SyncDatabase`、`SyncRecord` | 应用内部 SQLite，按服务／渠道／账号／session 唯一登记，保存路径、冻结时长、请求意图、固定版本、文件回执、首次提交前的客户端配置快照、持久领取及待核对标记；不保存令牌、文件正文、完整任务结果或健康缓存。 |
+| `SyncWorkflow`、`SyncHttp` | 来源精确模型分页、创建前意图、流式单文件上传、四回执后提交；已知任务先查详情，创建未知不重建，409 先核对，提交后不后台轮询推理。 |
+| `CloudSyncRuntime`、`CloudSyncService`、`CloudSyncWorker` | 唯一串行写链及领取，借用正在运行的采集服务实际 dataSync 用途，主动完成采用合法可见动作启动的短时宿主；普通联网 Worker 仅恢复，不重开相机。整链持有原生更新门控，执行有预算，取消、超时和结束释放宿主与唤醒锁。 |
+| `auth/NativeSessionBroker`、`NativeCredentialStore` | 唯一凭据写入、认证代次、账号确认、401 单飞刷新与撤权；前台私有 HTTP 和后台上传共用权威。 |
+| `metadata/ClientMetadataCollector` | 仅依赖 Application Context 读取白名单设备、系统、安装包、主屏与硬件配置；接触式经 Nitro 调用，RPPG 原生写链直接复用，不依赖 Activity 或 JS 存活。 |
+
+采集只暴露本地交付、后台宿主租约及更新资格，不引用同步数据库、HTTP 或认证实现；同步模块只调用采集公开 Kotlin 入口。普通关闭无扰不取消已登记同步，退出先撤销资格再暂停原账号并关闭采集。已提交待核对项跨 JS 生命周期保留，应用查询真实终态后确认标记；事件只是加速。
+
+客户端配置采集属于任务留档，不属于采样或 HTTP 传输。应用在组装处将同一采集能力注入接触式提交；RPPG 在首次提交前将对象或明确 `null` 与提交意图保存于原有 JSON payload，恢复时复用。完整快照不进入公开同步列表、原采集文件或健康查询缓存；`cloud-client` 只透传调用方提供的可选对象，`acquisition` 不读取这份配置。
+
+
 ## 测量业务与依赖方向
 
-当前应用层测量模块拥有每轮业务身份、显式方案、上传回执和阶段。请求、回写和报告绑定开始时认证代次及 `captureId/taskId`，重复完成通知不重复推进；退出或离页取消本地动作，不宣称服务端任务取消。服务端详情和健康记录归 Query；原始 CSV 留在原生，处理后报告样本仅在报告局部保留。
+接触式应用层测量模块拥有每轮业务身份、回执和内存阶段，离页保持其原取消合同；RPPG 原生模块拥有持久写链，页面卸载不取消已经登记的正常产物。两者均绑定原认证归属及任务身份，退出和换号撤销本地旧代次操作，不宣称服务端任务取消。服务端详情和健康记录归 Query；原始 CSV 留在原生，报告样本仅在报告局部保留。
 
 现行边界遵守：
 
 - 应用组装层注入采集、认证、云端与查询能力；页面订阅并表达操作意图，不直接编排 HTTP。
-- `acquisition` 与 `cloud-client` 互不管理生命周期，不依赖未来业务包。
+- `acquisition` 不依赖 HTTP、认证或同步模块；`cloud-sync` 通过公开采集交付接线，`cloud-client` 保持单次请求边界。
 - 包间只用公开入口，不从其他包 `src` 深层导入；类型跟随概念所有者，不建立中央类型仓库。
 - 只因实际复用、发布或构建需求拆包，不按代码量提前拆 `domain/state/data/contracts`。
 

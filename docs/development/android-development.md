@@ -20,7 +20,7 @@ pnpm --dir apps/native exec expo prebuild --platform android
 pnpm --filter @health-cv-app/native run android
 ```
 
-`android` 脚本先生成采集包 Nitrogen 绑定，再调用 Expo `run:android` 构建、安装并启动 development build。修改原生依赖、Nitro Spec 或原生实现后需重建 APK，单独刷新 Metro 不会更新原生代码。
+`android` 脚本先生成 acquisition 与 cloud-sync 的 Nitrogen 绑定，再调用 Expo `run:android` 构建、安装并启动 development build。修改原生依赖、Nitro Spec 或原生实现后需重建 APK，单独刷新 Metro 不会更新原生代码。
 
 CNG 生成目录为 `apps/native/android`；需要彻底重建时使用 `pnpm --dir apps/native exec expo prebuild --platform android --clean`，它会删除并重建整个目录。宿主配置应维护在 `apps/native/app.json` 和 Expo config plugin 中，不把生成目录的手工改动当作唯一配置来源。Pushy 的 `expo-module.config.json` 由 Expo Module 自动链接并选择 bundle，不在 plugins 中添加 SDK，也不手改 `MainApplication`。本地 `with-pushy-android` 插件仅固化 `android.enablePngCrunchInReleaseBuilds=false`，防止 PNG crunch 改写资源；不覆盖 Expo 的 splash 注册、`super.onCreate(null)` 及 screens Activity 恢复行为。应用入口仍为 `index.ts`。
 
@@ -28,6 +28,7 @@ CNG 生成目录为 `apps/native/android`；需要彻底重建时使用 `pnpm --
 
 ```sh
 pnpm --filter @health-cv-app/acquisition run nitrogen
+pnpm --filter @health-cv-app/cloud-sync run nitrogen
 ```
 
 Gradle／CMake 配置阶段会加载生成文件，但绕过项目脚本不会自动运行 Nitrogen；Expo prebuild 也不替代绑定生成。
@@ -51,57 +52,7 @@ adb -s <device-serial> install -r apps/native/android/app/build/outputs/apk/rele
 
 ### Android Pushy 热更新
 
-项目仅使用 `react-native-update@10.63.0`，项目级 CLI 固定 `react-native-update-cli@2.30.2`，通过 pnpm 调用，不安装全局 CLI、不并装 `expo-updates`。Expo Go 和 Debug Metro 刷新不能验证 OTA。
-
-#### 独立应用配置与首次 APK
-
-为心沐创建独立的 Android Pushy 应用须另获远端操作授权，不能复用旧项目标识。当前仓库不提供真实 appId／appKey，`.env.template` 两项保持空白；在填入真实配置、登记基准并完成真实更新前，不能声称 OTA 已可用，也不能以虚构 ID 或默认 key 替代配置：
-
-- `EXPO_PUBLIC_PUSHY_APP_KEY`：同一独立 Android 应用的公开 appKey，由客户端和发布脚本读取，会进入 bundle，不是发布权限凭据。
-- `PUSHY_APP_ID`：控制台返回的同一应用数字 appId，只由本地登记／发布脚本读取，不进入客户端配置。
-- 将实际环境值保存在未提交的 `.env.production.local` 或当前进程环境中。Pushy 账号、密码和令牌不使用 `EXPO_PUBLIC_` 前缀，不写入 app.json、客户端源码、发布说明或仓库；CLI 本地 `.update` 与 `.pushy` 已忽略。公开标识不得冒充发布凭据。
-
-首次接入必须先 prebuild，再构建包含 SDK、原生重载门控和无扰交接接口的新 APK。只有旧 APK 的设备不能通过 OTA 获得这些原生能力。经单独授权后，登记和实际分发／覆盖安装使用**同一份最终 APK**，不能上传一次构建再安装另一次构建。记录文件 SHA-256、原生版本和 CLI 返回的 `packageId`；版本名称相同也不能代替 APK 身份。现有内部 debug 签名边界仍适用，不因此成为正式商店发布包。
-
-#### 仅本地生成热更新包
-
-在仓库根目录执行以下命令只生成本地产物，不上传、不绑定，也不安装设备：
-
-```sh
-pnpm --filter @health-cv-app/native run pushy:bundle
-# 可显式选择 ppk 输出文件；相同路径会被本次打包覆盖。
-pnpm --filter @health-cv-app/native run pushy:bundle --output dist/pushy/candidate.ppk
-```
-
-默认产物是 `apps/native/dist/pushy/android.ppk`，中间文件位于 `apps/native/dist/pushy/intermediate/`。脚本与 Release 一样强制 `NODE_ENV=production`、清除 `CI` 并通过 Expo 环境加载器读取相同的生产环境文件；固定 `--expo --dev false --entryFile index.ts --hermes`，不创建第二个入口。应先填好实际公开 appKey 再生成可分发产物；缺配置时的本地打包并不代表可发布或可更新。
-
-`apps/native` 显式锁定与当前 React Native 依赖一致的 `hermes-compiler` 开发依赖，让 Pushy CLI 在 pnpm 的隔离依赖布局中也能解析同一编译器。升级 React Native 时同步核对其编译器版本，不使用另一个 Hermes 编译器生成更新包。
-
-已按所锁 CLI 源码 `lib/bundle.js` 核对副作用：`bundle --name ...` 会直接上传并创建版本；不带 name 的交互模式也会询问上传。本地脚本禁止透传此类参数，固定 `--no-interactive`，并关闭 CLI 自升级。`--hermesBase none` 只禁用远端基准查询和 Hermes `-base-bytecode` 编译优化，仍用本项目 `hermes-compiler` 生成正常兼容 HBC，不切换成 JS、不改变原生接口兼容规则；它不禁止服务端为最终 APK 生成正常差分补丁。此选项使本地打包不依赖远端账号或基准；CLI 自身仍可能只读查询 npm 版本信息。
-
-#### 显式登记与发布（必须另获远端授权）
-
-下面不是本地打包步骤：登录涉及账号服务，登记会上传 APK 并创建远端基准，发布会上传 PPK、创建热更新版本并立即绑定到指定基准，随后符合条件的客户端可检查到更新。未经相应授权不要执行：
-
-```sh
-# CLI 登录凭据仅留在开发者本机。
-pnpm --dir apps/native exec pushy login
-# 读取 PUSHY_APP_ID / EXPO_PUBLIC_PUSHY_APP_KEY；返回真实 packageId。
-pnpm --filter @health-cv-app/native run pushy:register \
-  --apk android/app/build/outputs/apk/release/app-release.apk
-# package-id 必须替换成上述同一最终 APK 的真实数字 ID。
-pnpm --filter @health-cv-app/native run pushy:publish \
-  --ppk dist/pushy/android.ppk --package-id '<真实packageId>' \
-  --name '<热更新版本名称>' --description '<面向用户的更新说明>'
-```
-
-路径相对于 `apps/native`。发布包装脚本只接受**单个精确 `packageId`**，不接受 `packageVersion`、`minPackageVersion`、`maxPackageVersion` 或 `packageVersionRange`，也不按同名版本扩大绑定。CLI `publish` 的 `--dryRun` 仅影响后续绑定，前面的上传和版本创建仍会执行，不能用它冒充无远端写入的演练。当前命令不上传 sourcemap；CLI 可能提示未归档，不能将警告误认为已上传源码映射。更新说明不得包含健康数据、账号或认证凭据。
-
-#### JS OTA 与新原生基准的边界
-
-仅本安装包能够运行的 JS／TS 业务、文案及引用静态资源可走 OTA。任何 Kotlin／Java／C++、原生算法、Nitro Spec／绑定、原生模块增删或升级、权限、Expo／React Native／Hermes／原生工具链，以及影响原生工程的 app.json／config plugin 变化，都必须生成新原生版本、重新 prebuild／构建／登记并分发 APK，再把依赖新能力的更新绑定到该新基准。不要以运行时假兼容或宽版本范围向旧基准发布。
-
-客户端启动后非阻塞检查，下载和立即重启由用户决定；真实采集、文件收尾与当前轮云端检测链忙碌时拒绝重载，业务结束不会执行此前被拒绝的重启。“稍后生效”不立即重载、不停止无扰。仅用户明确立即更新时，已开启且等待中的无扰可安全关闭并在同一原生进程的新 JS 前台就绪后一次性恢复，仍须新的真实解锁才测量；普通启动、进程死亡及系统停止仍不自动恢复。不能用 Debug 行为代替这些 Release 路径的实际验证。
+Pushy 的配置、原生 APK 归档与上传登记、PPK 本地打包与发布、基准绑定、内容指纹排查及操作授权边界统一见 [Android Pushy 上传与发布](pushy-release.md)。执行相关操作前先阅读该文档；上传和分发必须使用同一份归档 APK。
 
 ## Metro、ADB 与连接排错
 
@@ -322,6 +273,8 @@ emulator -avd <AVD名称> \
 
 ```sh
 pnpm --filter @health-cv-app/acquisition run nitrogen
+pnpm --filter @health-cv-app/cloud-sync run nitrogen
+pnpm --filter @health-cv-app/cloud-sync run typecheck
 pnpm --filter @health-cv-app/acquisition run typecheck
 pnpm --filter @health-cv-app/native run typecheck
 pnpm --filter @health-cv-app/cloud-client run typecheck
@@ -332,7 +285,7 @@ pnpm --filter @health-cv-app/cloud-client test
 原生单元测试和 Debug APK 构建在 `apps/native/android` 执行；运行前须完成 Nitrogen 生成：
 
 ```sh
-./gradlew --no-daemon :health-cv-app_acquisition:testDebugUnitTest :app:assembleDebug
+./gradlew --no-daemon :health-cv-app_acquisition:testDebugUnitTest :health-cv-app_cloud-sync:testDebugUnitTest :app:assembleDebug
 ```
 
 Debug APK 位于 `apps/native/android/app/build/outputs/apk/debug/app-debug.apk`；需要安装到已连接目标时，可将 `:app:assembleDebug` 改为 `:app:installDebug`。

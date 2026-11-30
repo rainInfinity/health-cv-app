@@ -1,6 +1,6 @@
 # 采集文件与云端任务对接
 
-本文维护原生指尖与血压的产物映射、自动上传及结果读取合同。业务流程归 `apps/native/src/app/measurement`，普通请求归 `packages/cloud-client`；模型是否在目标渠道配置、真实输入是否通过算法校验仍以实际响应为准。
+本文维护原生接触式与产品面部 RPPG 的产物映射、上传及结果读取合同。接触式业务归 `apps/native/src/app/measurement`，RPPG 持久写链归 `packages/cloud-sync`，普通单次请求归 `packages/cloud-client`；模型是否在目标渠道配置、真实输入是否通过算法校验仍以实际响应为准。
 
 ## 范围与合同来源
 
@@ -16,7 +16,7 @@
 | 加速度计 CSV | 血压统一 PPG＋ACC 场景使用 `logicalName=acc`，文件名须带 `.csv` 后缀。 | 只使用本轮联合完成引用，不以历史 ACC 补齐当前任务；共同窗口不等于硬件同步。 |
 | `frame.csv` | 上述合同均不要求此文件。 | 同会话生成不构成上传理由，不自动附带。 |
 | 陀螺仪、磁力计、重力 CSV | 上述合同没有对应输入。 | 不因为属于传感器产物就映射为 `acc`。 |
-| RPPG `session.json`、`pulse.csv`、`hr.csv`、`beat.csv` | 当前原始 PPG 合同不接收这些RPPG产物；旧v1三件套同样不适用。 | POS脉搏、频谱心率窗口及逐搏序列不含原始RGB／YUV通道，不能冒充 `ppg.csv`；面部本地RPPG不套用此上传流程。 |
+| RPPG `session.json`、`pulse.csv`、`hr.csv`、`beat.csv` | 产品主动／无扰使用独立 RPPG 模型与下文四文件映射。 | 不能冒充原始 `ppg.csv`；旧 v1 和无可信归属产物不自动上传，独立 Dev 本地采集不登记。 |
 | 旧 `video.mp4` | 当前无确认的上传用途。 | 不自动上传，也不作为上述算法输入。 |
 
 ### 原始 PPG
@@ -36,7 +36,7 @@ ACC 必需列为 `timestampEvent,accX,accY,accZ`，时间单位为毫秒，轴�
 
 服务端按 PPG 和 ACC 各自时间戳计算采样率，不排序、重采样、归零时钟或自动对齐。两路时间字段来自设备单调时间体系，不是 Unix／UTC 时间；不能仅凭列名或同为毫秒就认定跨源已同步。采集窗口、时间关系和真实输入效果仍须联调确认。
 
-`sessionId`、相机配置、网格和采样配置等元数据不会随单文件上传自动附带。血压使用提交时冻结的服务端资料快照；上述场景不要求额外客户端元数据，不为补充输入关系而随意添加请求字段。
+`sessionId`、相机配置、网格和采样配置等元数据不会随单文件上传自动附带。血压使用提交时冻结的服务端资料快照；客户端配置通过独立的 `clientMetadata` 对象用于任务留档，不是算法必需输入，不改变文件映射。
 
 ## 方案与模型绑定
 
@@ -53,17 +53,19 @@ ACC 必需列为 `timestampEvent,accX,accY,accZ`，时间单位为毫秒，轴�
 
 创建任务使用目录实际返回的 `modelId`，不硬编码示例 ID。统一 PPG 新发布版本为 `2.0.0`，但客户端不硬编码或用此版本门控；创建响应中的固定模型版本是本次任务依据，不能继续以目录缓存版本代替。合同已定义不表示目标渠道已经配置相应场景或制品。
 
-## 自动对接顺序
+## 接触式自动对接顺序
 
 1. 检查当前已确认认证；不增加独立上传用途确认弹窗或专属确认偏好，系统权限及原有操作指导保持。
 2. 从当前渠道目录确认统一方案和实际模型 ID，再开始真实设备流程。
 3. 只有本轮 `completed`、`duration_reached`、无错误、必需文件完整定稿且资源全部释放后，才取得自动推进资格。
 4. 创建草稿并保留返回的 `taskId` 和固定版本；同一 `captureId` 的重复完成通知不建立第二条链。
 5. 按 URI 顺序上传本轮 `ppg`，血压再上传本轮 `acc`；不把原始 CSV 完整读入 JS。全部上传确认后自动提交，无手动提交步骤。
-6. 提交 `measurement.captureMethod=fingertip/fingertip_chest`、`captureMode=active` 和原生正式窗口实际整数 `elapsedMillis` 作为 `durationMs`，不以三十秒常量替代，不发送 `capturedAt`。不添加算法不需要的 `clientMetadata`。
+6. 首次提交前从统一原生采集器读取本轮 `clientMetadata`，与 `measurement.captureMethod=fingertip/fingertip_chest`、`captureMode=active` 和原生正式窗口实际整数 `elapsedMillis`（作为 `durationMs`）并列发送。不以三十秒常量替代时长，不发送 `capturedAt`。配置读取后重新核对轮次、认证和前台／暂停资格，迟到结果不能继续旧轮提交。
 7. 前台可见且当前代次有效时查询详情；仅对 `SUBMITTED/RUNNING` 在前次完成后约两秒再查，终态或查询失败停止。场景必须继续检查 outcome 和各成员状态。
 
 采集结束、文件定稿、上传确认、任务提交、云端处理完成和指标可用是不同事实。上传进度到 100% 不代表请求成功；列表摘要的 `SUCCEEDED` 也不足以判断测量有效。
+
+客户端配置使用固定白名单对象，字段、类型和来源见[客户端配置快照](cloud-client-api.md#android-应用的客户端配置快照)。`collectedAt` 表示首次提交前读取配置的时间，不冒充采集现场。未知字段为 `null`；整份不可用发送 `clientMetadata=null`，不阻断有效任务、不重试读取或重放写入，不收集唯一标识或运行时性能。
 
 ## 场景结果解释
 
@@ -92,7 +94,7 @@ HR 与 BR 分别判断 `status`、`result.quality` 或公开 `qualityFailure`，
 
 场景输出只登记在顶层 `result.output_files`，逻辑名带成员前缀：`hr_processed_ppg`、`br_processed_rsp`、`spo2_processed_ppg`、`diabetes_processed_ppg`，血压仍为 `bp_processed_ppg/bp_processed_scg`。下载使用对象键，不使用不透明引用值作为 URL 或路径；不把场景逻辑名套用于独立算法输出。
 
-## 上传回执与恢复边界
+## 接触式上传回执与恢复边界
 
 回执包含 `fileId`、`logicalName`、`sizeBytes`、`uploadedAt` 和 `isSelected`，调用方须保留当前业务会话需要的回执。同逻辑名再次上传会选择新记录，旧记录仍保留；超时重传不是覆盖或幂等重放。
 
@@ -101,6 +103,39 @@ HR 与 BR 分别判断 `status`、`result.quality` 或公开 `qualityFailure`，
 本轮绑定开始时的认证代次，同账号重新登录也不接管旧采集。后台暂停后续写操作和查询，恢复先查已知任务，不自动重放写入；退出、换号、重测和真正离页撤销本地请求与迟到展示。检测与同轮详情受控往返保留关联，不持有相机或 IMU。
 
 SDK 每次只执行一个请求，不内置业务轮询或重试。取消本地传输不等于取消服务端任务或删除文件；已提交任务可以继续执行，之后通过健康查询取得有效记录。不提供跨进程上传恢复、离线队列或后台上传保证。
+
+## 产品 RPPG 四文件与持久恢复
+
+主动与无扰分别精确选择当前渠道目录的 `rppg.active.offline.hr`、`rppg.passive.offline.hr`，按 `offset/limit` 继续读取目录，不按名称猜测、不借用接触式或另一来源。模型须 `isExample=false`，`requiredInputs` 恰为 `session/pulse/hr/beat`。创建只发送真实 `modelId`，固定 `modelId/versionId/version` 以创建响应为准；旧草稿与渠道当前版本冲突时停止原项，不自动创建替代任务。
+
+| 原生 kind | logicalName | multipart 文件名 | MIME |
+| --- | --- | --- | --- |
+| `session` | `session` | `session.json` | `application/json` |
+| `pulse` | `pulse` | `pulse.csv` | `text/csv` |
+| `heart-rate` | `hr` | `hr.csv` | `text/csv` |
+| `instant-heart-rate` | `beat` | `beat.csv` | `text/csv` |
+
+只有正常 `target_duration/observation_timeout`、无技术错误、v2 四文件及内部上下文已定稿且相机释放后才登记。采集前绑定服务／渠道／账号；正式单调时钟冻结的整数 `durationMs` 随内部上下文保存，不能用目标时长、墙钟、文件跨度或当前账号补造。未正式测量为 0，正常无信号仍提交；用户停止、离页、后台中断、旧 v1 和缺归属记录只保留本地查看。
+
+原生以文件流逐份上传，核对每份回执的逻辑名、`isSelected=true`、正 `fileId` 及实际大小后持久保存。四回执确认后提交 `measurement={captureMethod:"face",captureMode:"active"|"passive",durationMs:实际整数}`，并列携带同一原生采集器生成的 `clientMetadata` 对象或 `null`；无 Activity 或 JS 时仍可读取。不上传视频、内部归属文件、页面均值或额外摘要，不通过 JS Number 重写纳秒或 CSV。
+
+SQLite 按规范化服务／渠道／userId／sessionId 唯一登记，保留原路径、冻结时长、请求意图、taskId、固定版本、回执、阶段及首次提交前的客户端配置快照。对象或明确 `null` 与提交意图一起写入已有 JSON payload，再从保存后的记录构造请求；恢复原草稿复用对象及其 `collectedAt`，已保存 `null` 也不重采。缺键旧记录仅在原协议允许草稿提交时惰性采集当前配置，已提交及终态不补传；不新增表结构或扩大同步资格。完整快照不进入公开同步列表或原四文件。阶段与最近已确认事实分开，暂停不擦除回执；不保存令牌、文件正文、完整 result 或健康读数。登记事件遗漏时从可信上下文补扫，退出及提交均不删除原文件。
+
+| 持久事实 | 原生恢复行为 |
+| --- | --- |
+| 确认尚未发起创建 | 原账号身份确认后选择目录并创建，发送前先保存意图。 |
+| 创建已发起或不能排除发送，但无可信 taskId | `create_unknown`，停止自动推进；重启、联网、重新登录和 Worker 都不重建，不按列表相似项认领。 |
+| 已知 taskId | 首先查询原详情，不按本地阶段直接重放。 |
+| `DRAFT` | 核对固定版本，按持久回执续传缺失逻辑名；丢失上传响应时重传可能增加历史文件，不声称覆盖或精确一次。 |
+| `SUBMITTED/RUNNING` | 保存已提交和待核对事实，结束后台写链，不重新上传／提交、不常驻推理轮询。 |
+| `SUCCEEDED/FAILED` | 保存终态与待前台核对标记，不重新执行写链。 |
+
+提交未知和上传／提交 409 均先查询原 taskId，冲突不当作成功回执；草稿版本冲突如实失败。没有服务端幂等键，不承诺精确一次，也不统一自动重试写请求。
+
+正常无扰定稿由已运行的原生采集服务直接承载实际 dataSync 写链，等待采集机会时不常开 dataSync；主动正常结束借用已有宿主或由可见用户动作启动短时 dataSync 服务。联网 Worker 仅为恢复，两条入口共享串行锁、持久领取和整链更新门控；没有合法前台启动资格时保留待同步，不伪装即时执行。每轮最多四分钟，单请求有界；断网、撤权、取消、超时与完成均结束执行并释放有时限唤醒锁，不重新启动相机。
+
+原账号在原服务／渠道确认重新登录可恢复可恢复项，但不会自动开启无扰；其他账号不能接管。后台提交持久保留 `healthRevisionPending` 和 taskId，前台按原任务查询真实终态并核对，只有有效服务端结果失效当前账号 latest／历史；失败或正常无信号不覆盖旧有效读数。同步列表与事件不是健康缓存或结果成功证明。
+
 
 ## 报告与健康记录
 
