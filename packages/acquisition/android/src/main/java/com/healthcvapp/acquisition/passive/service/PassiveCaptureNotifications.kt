@@ -97,6 +97,7 @@ internal object PassiveCaptureNotifications {
     context: Context,
     state: PassiveCaptureState,
     measurementDurationSeconds: Double,
+    syncing: Boolean = false,
   ): Notification {
     val duration = if (measurementDurationSeconds % 1.0 == 0.0) {
       measurementDurationSeconds.toLong().toString()
@@ -104,7 +105,9 @@ internal object PassiveCaptureNotifications {
       measurementDurationSeconds.toString()
     }
     val targetDuration = "$duration 秒"
-    val (title, text) = when (state) {
+    val (title, text) = if (syncing) {
+      "正在同步测量文件" to "正在上传或提交测量文件；同步不代表已经获得有效心率。"
+    } else when (state) {
       PassiveCaptureState.DISABLED ->
         "无扰式采集未启用" to "只有你主动启用后服务才会等待解锁；服务未运行时相机关闭。"
       PassiveCaptureState.STARTING ->

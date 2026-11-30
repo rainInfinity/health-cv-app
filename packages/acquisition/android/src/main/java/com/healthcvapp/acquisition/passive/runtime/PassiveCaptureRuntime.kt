@@ -32,6 +32,8 @@ import kotlinx.coroutines.sync.withLock
 import com.healthcvapp.acquisition.updates.UpdateReloadFailure
 import com.healthcvapp.acquisition.updates.UpdateReloadGate
 import kotlinx.coroutines.withTimeoutOrNull
+import com.healthcvapp.acquisition.delivery.RPPGProductAccess
+import com.healthcvapp.acquisition.delivery.RPPGProductContext
 
 /** 应用进程内唯一的被动服务控制器。 */
 internal class PassiveCaptureRuntime internal constructor(
@@ -72,6 +74,46 @@ internal class PassiveCaptureRuntime internal constructor(
   private var handoffConfig: PassiveCaptureConfig? = null
   private var handoffReady = false
   private var reloadEnvironment: Any? = null
+  private var productContext: RPPGProductContext? = null
+  private var productGeneration = 0L
+
+  /** 服务关闭时才允许绑定归属，启用中的开发服务不可被产品接管。 */
+  suspend fun setProductContext(json: String): PassiveCaptureCommandResult = commandMutex.withLock {
+    val owner: RPPGProductContext?
+    val generation = RPPGProductAccess.generation()
+    try {
+      owner = RPPGProductAccess.parse(json)
+      if (!RPPGProductAccess.permits(owner, generation)) {
+        return@withLock commandResult("PRODUCT_AUTHORIZATION_REVOKED", "产品无扰资格已失效。")
+      }
+    } catch (error: Throwable) {
+      return@withLock commandResult("INVALID_PRODUCT_CONTEXT", error.message ?: "产品归属无效。")
+    }
+    synchronized(lock) {
+      if (service != null || state == PassiveCaptureState.STARTING || state == PassiveCaptureState.STOPPING ||
+        UpdateReloadGate.isReloading()
+      ) return@withLock commandResult("SERVICE_RUNNING", "请先关闭当前无扰服务，再设置产品归属。")
+      productContext = owner
+      productGeneration = generation
+      commandResult()
+    }
+  }
+
+  fun productBinding(): Pair<RPPGProductContext?, Long> = synchronized(lock) { productContext to productGeneration }
+  fun productAuthorized(): Boolean {
+    val (owner, generation) = productBinding()
+    return RPPGProductAccess.permits(owner, generation)
+  }
+
+  /** 与解锁回调同步撤权；真正资源释放仍由 suspend disable 等待。 */
+  fun revokeProductAuthorization() {
+    revokePendingHandoff()
+    synchronized(lock) {
+      service?.revokeProductAuthorization()
+      pendingStart?.complete(commandResult("PRODUCT_AUTHORIZATION_REVOKED", "账号已退出，不能启用无扰。"))
+      pendingStart = null
+    }
+  }
 
   /** 返回服务真实快照，并异步核对正在运行所需的系统条件。 */
   fun getSnapshot(): PassiveCaptureSnapshot {
@@ -132,6 +174,7 @@ internal class PassiveCaptureRuntime internal constructor(
 
   /** 调用方已持有命令锁；恢复同样等待真实服务启动结果。 */
   private suspend fun enableLocked(restoring: Boolean = false): PassiveCaptureCommandResult {
+    if (!productAuthorized()) return commandResult("PRODUCT_AUTHORIZATION_REVOKED", "产品无扰资格已失效。")
     synchronized(lock) {
       if (state == PassiveCaptureState.WAITING ||
         state == PassiveCaptureState.OBSERVING ||
@@ -220,7 +263,7 @@ internal class PassiveCaptureRuntime internal constructor(
 
   /** 合并新旧目录，按真实开始时间查询已发布的被动会话。 */
   suspend fun listArtifacts(): List<RPPGArtifact> = buildList {
-    addAll(RPPGArtifactStore(applicationContext.acquisitionFilesDirectory()).listArtifacts(RPPGSessionSource.PASSIVE))
+    addAll(RPPGArtifactStore(applicationContext.acquisitionFilesDirectory(), localContextDirectory = applicationContext.filesDir).listArtifacts(RPPGSessionSource.PASSIVE))
     addAll(RPPGArtifactStore(applicationContext.filesDir).listArtifacts(RPPGSessionSource.PASSIVE))
     sortWith(compareBy<RPPGArtifact> { it.startedAtSortKey }.thenBy { it.sessionId })
   }
@@ -231,6 +274,7 @@ internal class PassiveCaptureRuntime internal constructor(
 
   /** 服务成功进入前台后建立等待状态并完成启用屏障。 */
   fun onServiceReady(startedService: PassiveCaptureServiceControl): Boolean {
+    if (!productAuthorized()) return false
     synchronized(lock) {
       if (pendingStart == null || state != PassiveCaptureState.STARTING) return false
       service = startedService
@@ -396,6 +440,10 @@ internal class PassiveCaptureRuntime internal constructor(
   private suspend fun restoreHandoffLocked(isForeground: () -> Boolean) {
     val token = synchronized(lock) { reloadToken } ?: return
     val saved = synchronized(lock) { handoffConfig }
+    if (saved != null && !productAuthorized()) {
+      revokePendingHandoff()
+      return
+    }
     if (saved != null && (!synchronized(lock) { handoffReady } || !isForeground())) return
     synchronized(lock) {
       reloadToken = null

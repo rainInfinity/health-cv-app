@@ -99,6 +99,16 @@ ROI 按额头及双颊有效像素数加权得到 RGB 均值；POS 脉搏是**�
 
 合法结束原因 `termination` 为 `target_duration`、`user_stop`、`page_left`、`app_background`、`observation_timeout` 或 `interrupted`；被动合法生命周期中断使用 `interrupted`。它与信号结论分开：`valid_heart_rate` 要求至少一个有效频谱 HR 窗口；`no_valid_heart_rate` 表示已有波形或已评估窗口但没有有效 HR；`no_waveform` 表示没有脉搏样本和 HR 窗口。提前停止或合法中断仍可形成完整产物，信号结论按实际数据记录。写入、关闭或处理发生技术失败时，不写完整元信息，不将其伪装成正常无信号或合法停止。
 
+## 正式实际时长、产品归属与交付
+
+原生进入 `MEASURING` 时记录 `elapsedRealtimeNanos` 起点，首次进入逻辑停止边界在同一同步域冻结 `floor((stop-start)/1_000_000)`。未进入正式测量明确为 `0`；相机关闭、算法排空、CSV／元信息收尾及重复 `stop/close` 不再改变。墙钟、目标配置、页面计时与 CSV 跨度均不能用于补造该值。
+
+产品调用方先 `await client.setProductContext({ serviceBaseUrl, channel, userId })`，再请求权限、打开预览及开始。归属不含凭据，只能在关闭设备后设置；运行中的本地 Dev 会话不能被产品接管。原生在实际命令前再次调用认证模块注册的资格校验器，并检查撤权代次；权限等待期间退出后，旧上下文不能启动产品采集。独立 Dev 显式 `setProductContext()` 清空产品模式，不会自动上传。
+
+每轮在正式帧绑定前将版本、sessionId、source、可选产品归属写入内部 `filesDir/rppg-context/<sessionId>.properties`；最终时长及终止原因在四文件发布前原子定稿。该记录与上传四文件分离，不改写 `session.json` 或 CSV。`RPPGArtifact.durationMs`／`localContext` 合并读取内部记录；旧 v1/v2 缺记录时均为 `null`，不把旧文件归给当前账号。上下文写入或定稿失败返回真实错误，不发布云端资格。
+
+公开 Kotlin `com.healthcvapp.acquisition.delivery.RPPGDeliveries` 由独立同步模块在原生进程启动时注册接收者。仅可信归属、已冻结实际时长、完整新 v2 四文件且 `target_duration`／`observation_timeout` 正常结束的产物，在相机租约及处理器释放后异步交付；正常无信号及零时长仍可交付，提前停止、中断、Dev 和无上下文旧产物不交付。`scan(context)` 从已发布文件与内部上下文恢复同一事实，事件不是唯一入口。交付文件名为 `session/pulse/hr/beat`；采集模块不依赖 HTTP、认证存储或同步数据库，网络不在采集／关闭锁内执行。
+
 ## 实时展示批次
 
 原生实时记录 `RPPGRealtimeBatch` 与持久化样本来自同一条已定稿脉搏记录流；只有完整记录队列接受样本后才进行展示分发。批次字段如下：
@@ -126,7 +136,7 @@ ROI 按额头及双颊有效像素数加权得到 RGB 均值；POS 脉搏是**�
 
 ## Nitro 客户端与 JS 数据边界
 
-采集包公开 `createRPPGClient()`、`RPPGClient` 和 `RPPGPreview`。客户端仅支持 Android；创建客户端、读取快照、挂载预览和订阅都不会申请权限或打开相机。调用方必须先显式执行 `requestCameraPermission()`，挂载 `RPPGPreview`，再按需调用 `openPreview()` 和 `start()`；`stop()`、`close()` 等待原生收尾屏障。状态订阅返回独立清理函数，页面离开前应等待 `close()` 并解除订阅。
+采集包公开 `createRPPGClient()`、`RPPGClient` 和 `RPPGPreview`。客户端仅支持 Android；创建客户端、读取快照、挂载预览和订阅都不会申请权限或打开相机。产品须先设置已确认归属；调用方再显式执行 `requestCameraPermission()`，挂载 `RPPGPreview`，按需调用 `openPreview()` 和 `start()`；`stop()`、`close()` 等待原生收尾屏障。状态订阅返回独立清理函数，页面离开前应等待 `close()` 并解除订阅，正常完成后已登记的同步不由页面卸载取消。
 
 `subscribeRealtime()` 只暴露有限展示队列中的 POS 任意单位标量、相对传感器原点的样本时间和批次／片段序号；样本与完整 `pulse.csv` 同源，订阅慢时只丢弃该订阅自己的旧批次。`sequence` 或 `segmentIndex` 不连续时展示曲线必须断开。状态中的纳秒绝对时间以十进制字符串跨桥，避免 JS 浮点数精度损失；就绪进度最多每 250 ms 更新一次，状态转换和新心率结果即时通知。
 
@@ -136,9 +146,9 @@ ROI 按额头及双颊有效像素数加权得到 RGB 均值；POS 脉搏是**�
 
 产品入口为“功能”→“面部检测”或“面部心率”→准备／声音确认→面部心率检测；已勾选“以后不再提示”时跳过准备和声音提醒，直接进入检测页。进入页面保持 `--`、00:00 和空曲线，不申请权限或创建 runtime。用户明确开始后才授权、挂载原生 `RPPGPreview`，包装层同时确认真实 Nitro `hybridRef` 与正尺寸 `onLayout` 后才报告就绪，然后串行等待 `openPreview()` 与 `start()`。原生 host 在构造时同步注册到预览 registry，Fabric 布局计算可以早于实际挂载，不能单靠布局事件放行；双信号门槛也不表示相机已经 STREAMING 或收到首帧。
 
-产品平均仍是唯一有效频谱窗口的算术平均，按会话、片段和窗口起止纳秒身份去重；`latestInstantHeartRate` 不填入该槽位，也不参与累计。波形可先到达而平均继续为空。结束后的均值只属于当前页面会话，不发布到首页、最近检测时间或健康历史。
+产品实时平均仍是页面实际观察到的唯一有效频谱窗口算术平均，按会话、片段和窗口起止纳秒身份去重；`latestInstantHeartRate` 不填入该槽位。实时均值不作为云端最终结果或健康读数；正常完成后的同步与任务结果由独立模块观察，首页与历史只采用服务端健康查询。
 
-产品正式计时从原生 `measuring` 通知启动页面的单调经过时间，不包含授权、打开和找脸；当前没有跨 JS／原生时钟同步协议，不能直接相减绝对纳秒。原生负责截止、终止原因和本轮完整产物收尾。展示计时不超过原生目标时长；原生以 `target_duration` 结束时显示完整目标时长（当前为 `00:30`），不受开始通知延迟影响；提前停止或中断仍显示冻结的已用时间，不补足目标时长。正常页面只用 Demo 的待开始／检测中／已结束及原提示，不追加原因或信号解释；技术错误通过统一反馈保留恢复能力，进行中状态圈使用旋转 spin。
+产品正式计时从原生 `measuring` 通知启动页面的单调经过时间，不包含授权、打开和找脸；不能直接相减 JS／原生绝对纳秒。原生负责截止、冻结实际时长和完整产物收尾，展示计时不超过目标。实时检测保留原布局及 `--` 无信号表达；正常完成后的既有状态／操作区域另行表达同步中、待同步、已提交或失败，不把同步提交当成有效心率。技术错误通过统一反馈保留恢复能力，进行中状态圈使用旋转 spin。
 
 共用频谱摘要与波形模型在 `apps/native/src/app/rppg/`，图形在 `src/shared/components/RPPGWaveform/`。产品保留本轮展示历史，每屏固定六秒，可拖动回看并回到最新；Dev 保留十五秒／300 点有界缓存。片段、漏批或时间缺口断线，不跨缺口补造波形。退出产品或 Dev 主动页都等待在途命令、`close()` 及资源屏障；已关闭客户端不复用，Dev 重新聚焦时创建新 runtime。真实指尖也注册自己的主动相机离页所有者，只关闭其本轮 PPG 资源，不调用面部 RPPG 的停止。
 

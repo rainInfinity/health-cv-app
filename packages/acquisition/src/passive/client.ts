@@ -10,7 +10,7 @@ import type {
   PassiveCaptureSnapshot,
   PassiveVideoArtifact,
 } from '../native/PassiveCapture.nitro'
-import type { RPPGArtifact } from '../native/RPPG.nitro'
+import type { RPPGArtifact, RPPGProductContext } from '../native/RPPG.nitro'
 
 /** 描述被动采集命令可能返回的可判别错误。 */
 export class PassiveCaptureError extends Error {
@@ -28,6 +28,12 @@ export class PassiveCaptureError extends Error {
 /** 暴露被动服务控制、低频状态订阅和两类独立持久产物查询。 */
 export class PassiveCaptureClient {
   constructor(private readonly native: PassiveCapture) {}
+
+  /** 必须早于启用；运行中的本地服务不能被产品接管。 */
+  async setProductContext(context?: RPPGProductContext): Promise<void> {
+    this.ensureAndroid()
+    this.unwrap(await this.native.setProductContext(JSON.stringify(context ?? null)))
+  }
 
   /** 读取原生服务的真实状态，不根据配置推断服务正在运行。 */
   getSnapshot(): PassiveCaptureSnapshot {

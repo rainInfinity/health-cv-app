@@ -23,8 +23,10 @@ internal class RPPGArtifactStore(
   filesDirectory: File,
   private val fileStore: AcquisitionFileStore = AcquisitionFileStore(),
   private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+  localContextDirectory: File = filesDirectory,
 ) {
   private val paths = AcquisitionPaths(filesDirectory)
+  private val localContextStore = RPPGLocalContextStore(localContextDirectory)
   /** 从已写入的 session.json 读取可展示的来源、结束、质量和计数摘要。 */
   private data class SessionMetadata(
     /** 决定必须具备三份还是四份文件。 */
@@ -171,6 +173,10 @@ internal class RPPGArtifactStore(
       termination = metadata.termination,
       signalStatus = metadata.signalStatus,
       sampleCounts = metadata.sampleCounts,
+      localContext = localContextStore.read(sessionId)?.takeIf {
+        it.source == metadata.source.wireValue &&
+          (!it.finalized || it.termination == metadata.termination.wireValue)
+      },
       files = buildList {
         add(artifactFile(RPPGArtifactFileKind.SESSION_JSON, files[0]))
         add(artifactFile(RPPGArtifactFileKind.PULSE, files[1]))

@@ -2,12 +2,13 @@
   <uses-permission android:name="android.permission.CAMERA" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <application>
     <service
       android:name="com.healthcvapp.acquisition.passive.service.PassiveCaptureService"
       android:exported="false"
       android:stopWithTask="false"
-      android:foregroundServiceType="camera" />
+      android:foregroundServiceType="camera|dataSync" />
   </application>
 </manifest>

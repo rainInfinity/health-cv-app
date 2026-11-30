@@ -7,6 +7,7 @@ import type { RPPG } from '../native/RPPG.nitro'
 import type {
   RPPGArtifact,
   RPPGCommandResult,
+  RPPGProductContext,
   RPPGRealtimeBatch,
   RPPGSnapshot,
 } from '../native/RPPG.nitro'
@@ -27,6 +28,12 @@ export class RPPGError extends Error {
 /** 暴露主动预览、测量、低频状态、有界波形订阅和本地产物查询。 */
 export class RPPGClient {
   constructor(private readonly native: RPPG) {}
+
+  /** 必须早于打开预览；运行中的本地会话不能被产品接管。 */
+  async setProductContext(context?: RPPGProductContext): Promise<void> {
+    this.ensureAndroid()
+    this.unwrap(await this.native.setProductContext(JSON.stringify(context ?? null)))
+  }
 
   /** 读取原生会话状态，不触发相机副作用。 */
   getSnapshot(): RPPGSnapshot {

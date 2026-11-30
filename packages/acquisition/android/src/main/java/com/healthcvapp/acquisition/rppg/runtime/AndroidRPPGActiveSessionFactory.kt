@@ -23,6 +23,8 @@ internal class AndroidRPPGActiveSessionFactory(
   private val lifecycleOwnerProvider: () -> LifecycleOwner?,
   private val filesDirectory: File,
   private val config: RPPGConfig = RPPGConfig.EXPERIMENTAL_V2,
+  private val productContextProvider: () -> Pair<com.healthcvapp.acquisition.delivery.RPPGProductContext?, Long> =
+    { null to 0L },
 ) : RPPGActiveSessionFactory {
   private val applicationContext = context.applicationContext
 
@@ -52,6 +54,8 @@ internal class AndroidRPPGActiveSessionFactory(
       processorFactory = processorFactory,
       scope = scope,
       onSnapshot = onSnapshot,
+      localContextDirectory = applicationContext.filesDir,
+      productContextProvider = productContextProvider,
     )
   }
 }

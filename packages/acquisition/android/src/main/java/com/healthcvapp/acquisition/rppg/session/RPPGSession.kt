@@ -2,6 +2,11 @@
 
 package com.healthcvapp.acquisition.rppg.session
 
+import com.healthcvapp.acquisition.delivery.RPPGDeliveries
+import com.healthcvapp.acquisition.delivery.RPPGProductAccess
+import com.healthcvapp.acquisition.delivery.RPPGProductContext
+import com.healthcvapp.acquisition.rppg.output.RPPGLocalContextStore
+
 import com.healthcvapp.acquisition.camera.CameraFrameMetadata
 import com.healthcvapp.acquisition.camera.CameraSourceException
 import com.healthcvapp.acquisition.camera.model.CameraCapabilityStatus
@@ -96,6 +101,8 @@ internal data class RPPGSessionSnapshot(
   val measurementStartedAtElapsedNanos: Long? = null,
   /** 本会话的目标正式测量时长，单位纳秒。 */
   val targetMeasurementDurationNanos: Long = 0L,
+  /** 首次逻辑停止冻结的正式整数毫秒；停止前未知。 */
+  val durationMs: Long? = null,
   /** 最近一次已评估 HR 窗口；无效窗口的心率字段为空。 */
   val latestHeartRate: RPPGHeartRateWindow? = null,
   /** 最近一个通过逐搏确认的当前心率；失效或会话结束后为空。 */
@@ -161,13 +168,16 @@ internal class RPPGSession(
     { directory, descriptor, dispatcher ->
       RPPGSessionOutput(directory, descriptor, ioDispatcher = dispatcher)
     },
+  localContextDirectory: File = filesDirectory,
   private val artifactStore: RPPGArtifactStore = RPPGArtifactStore(
     filesDirectory,
     ioDispatcher = ioDispatcher,
+    localContextDirectory = localContextDirectory,
   ),
   private val sessionSource: RPPGSessionSource = RPPGSessionSource.ACTIVE,
   private val onFirstFrame: (sessionId: String, elapsedRealtimeNanos: Long) -> Unit = { _, _ -> },
   private val onSnapshot: (RPPGSessionSnapshot) -> Unit = {},
+  private val productContextProvider: () -> Pair<RPPGProductContext?, Long> = { null to 0L },
 ) {
   private val lifecycleMutex = Mutex()
   private val transitionLock = Any()
@@ -179,6 +189,8 @@ internal class RPPGSession(
   private val realtimeSubscriptions = LinkedHashSet<PendingRealtimeSubscription>()
   private val realtimeLock = Any()
   private val leaseToken = UUID.randomUUID().toString()
+  private val localContextStore = RPPGLocalContextStore(localContextDirectory)
+  private var durationMs: Long? = null
 
   private var cameraSource: RPPGSessionCameraSource? = null
   private var cameraLease: CameraUseLease? = null
@@ -356,6 +368,16 @@ internal class RPPGSession(
     analysisOnly: Boolean,
     bindGeneration: suspend (Long) -> CameraConfigSummary,
   ): RPPGSessionOperationResult {
+    val (owner, authorizationGeneration) = productContextProvider()
+    if (!RPPGProductAccess.permits(owner, authorizationGeneration)) {
+      return rejected("PRODUCT_AUTHORIZATION_REVOKED", "产品采集资格已失效，请重新确认账号。")
+    }
+    try {
+      withContext(ioDispatcher) { localContextStore.begin(sessionId, sessionSource.wireValue, owner) }
+    } catch (error: Throwable) {
+      if (error is CancellationException) throw error
+      return rejected("RPPG_CONTEXT_WRITE_FAILED", error.message ?: "无法持久保存采集归属。")
+    }
     val sessionProcessor = try {
       withContext(processorDispatcher) { processorFactory.create(sessionId, config) }
     } catch (error: CancellationException) {
@@ -402,6 +424,9 @@ internal class RPPGSession(
     }.also { it.start() }
 
     return try {
+      if (!RPPGProductAccess.permits(owner, authorizationGeneration)) {
+        throw RPPGSessionException("PRODUCT_AUTHORIZATION_REVOKED", "产品采集资格已失效。")
+      }
       val summary = bindGeneration(generation)
       updateCameraSummary(summary)
       val state = updateSnapshot { it.copy(phase = RPPGSessionPhase.OBSERVING) }
@@ -699,7 +724,12 @@ internal class RPPGSession(
 
     val hasFormalSession = current.sessionId != null
     synchronized(transitionLock) {
-      updateSnapshot { it.copy(phase = RPPGSessionPhase.STOPPING, latestInstantHeartRate = null) }
+      if (durationMs == null) {
+        durationMs = snapshot.measurementStartedAtElapsedNanos?.let {
+          (clock.elapsedRealtimeNanos() - it).coerceAtLeast(0L) / NANOS_PER_MILLISECOND
+        } ?: 0L
+      }
+      updateSnapshot { it.copy(phase = RPPGSessionPhase.STOPPING, latestInstantHeartRate = null, durationMs = durationMs) }
       acceptingFrames = false
       activeGeneration += 1L
       cancelTimer(observationTimer, callerJob)
@@ -792,6 +822,7 @@ internal class RPPGSession(
       RPPGSessionFinalization(
         finishedAt = clock.wallClockIso8601(),
         termination = requestedReason,
+        durationMs = durationMs,
         signalStatus = signalStatus,
         cameraSummary = summary ?: fallbackCameraSummary(),
       )
@@ -808,6 +839,11 @@ internal class RPPGSession(
       if (failure == null) {
         try {
           artifact = withContext(ioDispatcher) {
+            localContextStore.finalize(
+              checkNotNull(snapshot.sessionId),
+              checkNotNull(durationMs),
+              requestedReason.wireValue,
+            )
             artifactStore.publish(checkNotNull(snapshot.sessionId))
           }
         } catch (error: Throwable) {
@@ -849,6 +885,7 @@ internal class RPPGSession(
         error = null,
       )
     }
+    if (resourcesReleased) artifact?.let(RPPGDeliveries::emit)
     return RPPGSessionOperationResult(true, completed)
   }
 
@@ -1040,6 +1077,7 @@ internal class RPPGSession(
     validHeartRateWindowCount = 0L
     outputCloseAttempted = false
     artifact = null
+    durationMs = null
     activeFrameIndex = 0L
     technicalFailure.set(null)
     closePendingRealtimeSubscriptions()

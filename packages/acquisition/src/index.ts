@@ -18,6 +18,8 @@ export type {
   RPPGHeartRateWindow,
   RPPGInstantHeartRate,
   RPPGPhase,
+  RPPGProductContext,
+  RPPGLocalContext,
   RPPGRealtimeBatch,
   RPPGSignalStatus,
   RPPGSampleCounts,

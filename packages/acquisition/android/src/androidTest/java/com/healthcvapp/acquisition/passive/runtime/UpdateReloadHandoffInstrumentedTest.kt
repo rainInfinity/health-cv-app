@@ -21,6 +21,33 @@ import org.junit.Test
 
 /** 不申请设备权限、不修改用户配置；只隔离服务启动和系统条件端口。 */
 class UpdateReloadHandoffInstrumentedTest {
+  /** 退出同步撤销等待恢复意图，迟到更新回调不能再次启用服务。 */
+  @Test
+  fun sessionRevocationCancelsPendingReloadRecovery() = runBlocking {
+    withRuntime { runtime, service ->
+      runtime.enable()
+      val token = runtime.prepareReload(Any())
+      runtime.cancelReload(token) { false }
+      runtime.revokeProductAuthorization()
+      runtime.completeHandoff(Any()) { true }
+      assertEquals(1, service.starts)
+      assertEquals(PassiveCaptureState.DISABLED, runtime.getSnapshot().state)
+    }
+  }
+
+  /** 启用中的本地服务不可改归属，退出资格撤销先于关闭屏障。 */
+  @Test
+  fun runningLocalServiceRejectsContextReplacementAndRevokesSynchronously() = runBlocking {
+    withRuntime { runtime, service ->
+      runtime.enable()
+      assertEquals("SERVICE_RUNNING", runtime.setProductContext("null").errorCode?.asSecondOrNull())
+      runtime.revokeProductAuthorization()
+      assertEquals(1, service.revocations)
+      runtime.disable()
+      assertEquals(PassiveCaptureState.DISABLED, runtime.getSnapshot().state)
+    }
+  }
+
   /** 桥接 Promise 尚未返回且设备尚未打开时，也已登记真实在途命令。 */
   @Test
   fun queuedNativeCommandBlocksReloadBeforeResourceAcquisition() = runBlocking {
@@ -213,6 +240,7 @@ class UpdateReloadHandoffInstrumentedTest {
     var failStop = false
     var failStart = false
     var conditionFailure: Pair<String, String>? = null
+    var revocations = 0
 
     fun start() {
       starts++
@@ -220,6 +248,7 @@ class UpdateReloadHandoffInstrumentedTest {
       runtime.onServiceReady(this)
     }
     override fun verifyConditions() = Unit
+    override fun revokeProductAuthorization() { revocations++ }
     override suspend fun stopForUser() { stops++; runtime.onServiceStopped(this) }
     override suspend fun stopForUpdate(acquire: () -> String): String = events.withLock {
       val token = acquire()

@@ -109,9 +109,12 @@ internal data class RPPGSessionFinalization(
   val signalStatus: RPPGSignalStatus,
   /** 本会话的实际相机请求、提交及观测摘要。 */
   val cameraSummary: CameraConfigSummary,
+  /** 原生逻辑停止冻结的正式实际毫秒，不写入上传 session.json。 */
+  val durationMs: Long? = null,
 ) {
   init {
     require(finishedAt.isNotBlank())
+    require(durationMs == null || durationMs >= 0L)
   }
 }
 

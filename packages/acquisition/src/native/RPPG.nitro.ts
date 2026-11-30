@@ -60,6 +60,23 @@ export interface RPPGFailure {
   message: string
 }
 
+/** 产品开始前固定的归属，不含任何凭据。 */
+export interface RPPGProductContext {
+  serviceBaseUrl: string
+  channel: string
+  userId: number
+}
+
+/** 内部持久上下文；独立本地会话没有产品归属。 */
+export interface RPPGLocalContext {
+  sessionId: string
+  source: RPPGSource
+  productContext: RPPGProductContext | null
+  durationMs: number | null
+  termination: string | null
+  finalized: boolean
+}
+
 /** 引用已原子发布的主动或被动会话及其可追溯质量结论。 */
 export interface RPPGArtifact {
   /** 唯一会话标识。 */
@@ -74,6 +91,10 @@ export interface RPPGArtifact {
   sampleCounts: RPPGSampleCounts
   /** 元信息、脉搏、频谱心率；v2 另含逐搏心率，v1 不补造第四项。 */
   files: RPPGArtifactFile[]
+  /** 原生首次逻辑停止冻结的实际毫秒；旧记录未知。 */
+  durationMs: number | null
+  /** 应用内部上下文，不属于上传文件。 */
+  localContext: RPPGLocalContext | null
 }
 
 /** 保存一个已评估心率窗口及其拒绝原因。 */
@@ -172,6 +193,8 @@ export interface RPPGCommandResult {
 export interface RPPG extends HybridObject<{ android: 'kotlin' }> {
   /** 读取原生状态，不打开相机或创建会话。 */
   getSnapshot(): RPPGSnapshot
+  /** JSON 仅作为窄传输，null 表示独立本地模式。 */
+  setProductContext(contextJson: string): Promise<RPPGCommandResult>
   /** 显式取得相机并打开仅用于预览的原生帧代次。 */
   openPreview(): Promise<RPPGCommandResult>
   /** 显式开始新正式观察代次；预览帧不会进入算法或产物。 */

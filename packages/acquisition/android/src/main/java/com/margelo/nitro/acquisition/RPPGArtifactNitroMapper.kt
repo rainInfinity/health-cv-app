@@ -7,6 +7,7 @@ import com.healthcvapp.acquisition.rppg.model.RPPGArtifactFileKind as ModelRPPGA
 import com.healthcvapp.acquisition.rppg.model.RPPGSessionSource as ModelRPPGSessionSource
 import com.healthcvapp.acquisition.rppg.model.RPPGSignalStatus as ModelRPPGSignalStatus
 import com.healthcvapp.acquisition.rppg.model.RPPGTerminationReason as ModelRPPGTerminationReason
+import com.margelo.nitro.core.NullType
 
 /** 集中映射主动与被动查询共享的完成产物。 */
 internal object RPPGArtifactNitroMapper {
@@ -16,6 +17,27 @@ internal object RPPGArtifactNitroMapper {
     source = artifact.source.toNitro(),
     termination = artifact.termination.toNitro(),
     signalStatus = artifact.signalStatus.toNitro(),
+    durationMs = artifact.localContext?.durationMs?.let {
+      Variant_NullType_Double.create(it.toDouble())
+    } ?: Variant_NullType_Double.create(NullType.NULL),
+    localContext = artifact.localContext?.let { local ->
+      Variant_NullType_RPPGLocalContext.create(
+        RPPGLocalContext(
+          sessionId = local.sessionId,
+          source = artifact.source.toNitro(),
+          productContext = local.productContext?.let {
+            Variant_NullType_RPPGProductContext.create(
+              RPPGProductContext(it.serviceBaseUrl, it.channel, it.userId.toDouble()),
+            )
+          } ?: Variant_NullType_RPPGProductContext.create(NullType.NULL),
+          durationMs = local.durationMs?.let { Variant_NullType_Double.create(it.toDouble()) }
+            ?: Variant_NullType_Double.create(NullType.NULL),
+          termination = local.termination?.let { Variant_NullType_String.create(it) }
+            ?: Variant_NullType_String.create(NullType.NULL),
+          finalized = local.finalized,
+        ),
+      )
+    } ?: Variant_NullType_RPPGLocalContext.create(NullType.NULL),
     sampleCounts = RPPGSampleCounts(
       pulseSamples = artifact.sampleCounts.pulseSamples.toDouble(),
       heartRateWindows = artifact.sampleCounts.heartRateWindows.toDouble(),

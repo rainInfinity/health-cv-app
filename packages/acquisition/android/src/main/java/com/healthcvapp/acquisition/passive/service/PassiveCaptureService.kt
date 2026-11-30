@@ -46,6 +46,9 @@ import kotlinx.coroutines.sync.withLock
 import com.healthcvapp.acquisition.passive.runtime.PassiveCaptureServiceControl
 import com.healthcvapp.acquisition.updates.UpdateReloadFailure
 import kotlinx.coroutines.withContext
+import com.healthcvapp.acquisition.delivery.RPPGBackgroundExecution
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** 一次后台 RPPG 会话的停止请求及 terminal 状态屏障。 */
 private class ActivePassiveSession(
@@ -85,6 +88,88 @@ class PassiveCaptureService : LifecycleService(), PassiveCaptureServiceControl {
   @Volatile private var cycleGate: PassiveCycleGate? = null
   private var currentConfig: PassiveCaptureConfig? = null
   private var captureGeneration = 0L
+  private val foregroundLock = Any()
+  private var dataSyncLeases = 0
+  private var cameraHosting = false
+  private var backgroundRegistration: AutoCloseable? = null
+  private var foregroundGeneration = 0L
+
+  /** 只借用已经合法运行的服务，实际网络链结束后立即撤销 dataSync 用途。 */
+  private fun acquireDataSync(): AutoCloseable? = synchronized(foregroundLock) {
+    if (!acceptingEvents || !cameraHosting) return@synchronized null
+    dataSyncLeases += 1
+    try {
+      applyForegroundTypes()
+    } catch (error: Throwable) {
+      dataSyncLeases -= 1
+      throw error
+    }
+    val closed = AtomicBoolean(false)
+    val generation = foregroundGeneration
+    AutoCloseable {
+      if (closed.compareAndSet(false, true)) synchronized(foregroundLock) release@{
+        if (generation != foregroundGeneration) return@release
+        dataSyncLeases -= 1
+        if (cameraHosting || dataSyncLeases > 0) applyForegroundTypes()
+        else {
+          ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+          NotificationManagerCompat.from(applicationContext).cancel(PassiveCaptureNotifications.NOTIFICATION_ID)
+          stopSelf()
+        }
+      }
+    }
+  }
+
+  private fun applyForegroundTypes() {
+    val types = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      (if (cameraHosting) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0) or
+        (if (dataSyncLeases > 0) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
+    } else 0
+    ServiceCompat.startForeground(
+      this, PassiveCaptureNotifications.NOTIFICATION_ID,
+      PassiveCaptureNotifications.build(
+        applicationContext, runtime.getSnapshot().state,
+        currentConfig?.measurementDurationSeconds ?: runtime.getSnapshot().config.measurementDurationSeconds,
+        syncing = dataSyncLeases > 0,
+      ), types,
+    )
+  }
+
+  private fun stopIfUnused() = synchronized(foregroundLock) {
+    if (dataSyncLeases == 0) stopSelf()
+  }
+
+  override fun revokeProductAuthorization() {
+    val active = synchronized(captureEventLock) {
+      acceptingEvents = false
+      capture
+    }
+    active?.stopSignal?.complete(PassiveSessionStop("PRODUCT_AUTHORIZATION_REVOKED"))
+  }
+
+  /** Android 15 超时不恢复相机服务；同步处理器保存进度并取消请求。 */
+  override fun onTimeout(startId: Int, fgsType: Int) {
+    revokeProductAuthorization()
+    runtime.revokePendingHandoff()
+    try {
+      RPPGBackgroundExecution.timeout()
+    } finally {
+      serviceScope.launch {
+        try {
+          // 平台超时回调只留短暂关闭窗口，不能继续占用已超时的前台服务。
+          withTimeoutOrNull(4_000L) { runtime.disable() }
+        } finally {
+          synchronized(foregroundLock) {
+            foregroundGeneration += 1L
+            dataSyncLeases = 0
+            cameraHosting = false
+          }
+          removeForegroundNotification()
+          stopSelf()
+        }
+      }
+    }
+  }
 
   private val screenReceiver = object : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -116,7 +201,7 @@ class PassiveCaptureService : LifecycleService(), PassiveCaptureServiceControl {
   private fun startForegroundWaiting() {
     PassiveCaptureNotifications.availabilityFailure(applicationContext)?.let { (code, message) ->
       runtime.onServiceStartFailed(code, message)
-      stopSelf()
+      stopIfUnused()
       return
     }
 
@@ -128,7 +213,9 @@ class PassiveCaptureService : LifecycleService(), PassiveCaptureServiceControl {
         config.measurementDurationSeconds,
       )
       val foregroundType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or synchronized(foregroundLock) {
+          if (dataSyncLeases > 0) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
+        }
       } else {
         0
       }
@@ -139,6 +226,7 @@ class PassiveCaptureService : LifecycleService(), PassiveCaptureServiceControl {
         foregroundType,
       )
       currentConfig = config
+      synchronized(foregroundLock) { cameraHosting = true }
       cycleGate = PassiveCycleGate(secondsToNanos(config.intervalSeconds))
       synchronized(captureEventLock) { acceptingEvents = true }
       registerScreenReceiver()
@@ -146,15 +234,16 @@ class PassiveCaptureService : LifecycleService(), PassiveCaptureServiceControl {
         synchronized(captureEventLock) { acceptingEvents = false }
         unregisterScreenReceiver()
         removeForegroundNotification()
-        stopSelf()
+        stopIfUnused()
         return
       }
+      backgroundRegistration = RPPGBackgroundExecution.attach(::acquireDataSync)
       updateNotification(PassiveCaptureState.WAITING)
     } catch (error: Throwable) {
       val message = error.message ?: "系统拒绝启动相机前台服务。"
       runtime.onServiceStartFailed("FOREGROUND_SERVICE_START_FAILED", message)
       ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-      stopSelf()
+      stopIfUnused()
     }
   }
 
@@ -177,7 +266,7 @@ class PassiveCaptureService : LifecycleService(), PassiveCaptureServiceControl {
         if (!acceptingEvents && capture == null) {
           removeForegroundNotification()
           runtime.onServiceStopped(this@PassiveCaptureService)
-          stopSelf()
+          stopIfUnused()
           return@withLock
         }
         val activeCapture = synchronized(captureEventLock) {
@@ -194,9 +283,15 @@ class PassiveCaptureService : LifecycleService(), PassiveCaptureServiceControl {
         updateNotification(PassiveCaptureState.STOPPING)
         activeCapture?.stopSignal?.complete(PassiveSessionStop("USER_DISABLED"))
         activeCapture?.job?.join()
+        if (activeCapture != null && !activeCapture.session.resourcesReleased) {
+          activeCapture.session.stop(RPPGTerminationReason.INTERRUPTED)
+        }
+        if (activeCapture != null && !activeCapture.session.resourcesReleased) {
+          throw IllegalStateException(activeCapture.session.snapshot.error?.message ?: "相机关闭屏障尚未完成。")
+        }
         removeForegroundNotification()
         runtime.onServiceStopped(this@PassiveCaptureService)
-        stopSelf()
+        stopIfUnused()
       }
     }
   }
@@ -215,7 +310,7 @@ class PassiveCaptureService : LifecycleService(), PassiveCaptureServiceControl {
         // waiting 不持有相机或文件；通知移除和服务停止回报仍须真实完成。
         removeForegroundNotification()
         runtime.onServiceStopped(this@PassiveCaptureService)
-        stopSelf()
+        stopIfUnused()
         token
       }
     }
@@ -246,13 +341,17 @@ class PassiveCaptureService : LifecycleService(), PassiveCaptureServiceControl {
         )
         removeForegroundNotification()
         runtime.onServiceStopped(this@PassiveCaptureService)
-        stopSelf()
+        stopIfUnused()
       }
     }
 
   /** 解锁只产生一次候选机会；不在锁屏、忙或周期未到时排队重试。 */
   private suspend fun handleUnlockEvent() = eventMutex.withLock {
     if (!acceptingEvents) return@withLock
+    if (!runtime.productAuthorized()) {
+      revokeProductAuthorization()
+      return@withLock
+    }
     PassiveCaptureNotifications.availabilityFailure(applicationContext)?.let {
       stopForConditionFailure(it)
       return@withLock
@@ -309,6 +408,7 @@ class PassiveCaptureService : LifecycleService(), PassiveCaptureServiceControl {
         filesDirectory = applicationContext.acquisitionFilesDirectory(),
         measurementDurationNanos = secondsToNanos(config.measurementDurationSeconds),
         scope = serviceScope,
+        productContextProvider = runtime::productBinding,
       ).create(
         onFirstFrame = { deliveredSessionId, elapsedRealtimeNanos ->
           synchronized(captureEventLock) {
@@ -500,10 +600,19 @@ class PassiveCaptureService : LifecycleService(), PassiveCaptureServiceControl {
             }
           }
         }
-        synchronized(captureEventLock) {
+        if (attempt.session.resourcesReleased) synchronized(captureEventLock) {
           if (capture === attempt) capture = null
         }
-        if (acceptingEvents) {
+        if (!attempt.session.resourcesReleased) {
+          runtime.update(
+            state = PassiveCaptureState.FAILED,
+            sessionId = attempt.sessionId,
+            reason = finalReason,
+            error = finalError ?: ("PASSIVE_STOP_FAILED" to "相机或处理器关闭屏障尚未完成。"),
+          )
+          updateNotification(PassiveCaptureState.FAILED)
+        }
+        if (acceptingEvents && attempt.session.resourcesReleased) {
           runtime.update(
             state = PassiveCaptureState.WAITING,
             sessionId = attempt.sessionId,
@@ -535,7 +644,10 @@ class PassiveCaptureService : LifecycleService(), PassiveCaptureServiceControl {
         currentConfig?.measurementDurationSeconds ?: runtime.getSnapshot().config.measurementDurationSeconds
       NotificationManagerCompat.from(applicationContext).notify(
         PassiveCaptureNotifications.NOTIFICATION_ID,
-        PassiveCaptureNotifications.build(applicationContext, state, measurementDurationSeconds),
+        PassiveCaptureNotifications.build(
+          applicationContext, state, measurementDurationSeconds,
+          syncing = synchronized(foregroundLock) { dataSyncLeases > 0 },
+        ),
       )
     }
   }
@@ -560,8 +672,16 @@ class PassiveCaptureService : LifecycleService(), PassiveCaptureServiceControl {
 
   /** 移除唯一持续通知，不留下会误导用户的采集状态。 */
   private fun removeForegroundNotification() {
-    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-    NotificationManagerCompat.from(applicationContext).cancel(PassiveCaptureNotifications.NOTIFICATION_ID)
+    backgroundRegistration?.close()
+    backgroundRegistration = null
+    synchronized(foregroundLock) {
+      cameraHosting = false
+      if (dataSyncLeases > 0) applyForegroundTypes()
+      else {
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        NotificationManagerCompat.from(applicationContext).cancel(PassiveCaptureNotifications.NOTIFICATION_ID)
+      }
+    }
   }
 
   /** 将已验证的有限秒数向上换算为正纳秒周期。 */
@@ -569,6 +689,16 @@ class PassiveCaptureService : LifecycleService(), PassiveCaptureServiceControl {
     ceil(seconds * NANOS_PER_SECOND).toLong().coerceAtLeast(1L)
 
   override fun onDestroy() {
+    backgroundRegistration?.close()
+    backgroundRegistration = null
+    val hadSync = synchronized(foregroundLock) {
+      val active = dataSyncLeases > 0
+      foregroundGeneration += 1L
+      dataSyncLeases = 0
+      cameraHosting = false
+      active
+    }
+    if (hadSync) RPPGBackgroundExecution.timeout()
     val activeCapture = synchronized(captureEventLock) {
       acceptingEvents = false
       capture

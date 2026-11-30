@@ -59,10 +59,82 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.healthcvapp.acquisition.updates.UpdateReloadGate
 import com.healthcvapp.acquisition.updates.UpdateReloadFailure
+import com.healthcvapp.acquisition.updates.RPPGUpdateGate
 
 /** 覆盖主动会话从预览到正式结果发布的用户可见状态转换。 */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RPPGSessionTest {
+
+  /** 目标到时先冻结整数时长，相机与文件收尾及重复 close 不再增加。 */
+  @Test
+  fun freezesDurationBeforeCameraCloseAndKeepsItAcrossRepeatedClose() = runTest {
+    withFixture(
+      backgroundScope, testScheduler,
+      config = fastConfig(targetDurationNanos = 100_000_000L),
+      updates = listOf(readyFace()),
+    ) { fixture ->
+      fixture.session.openPreview()
+      fixture.session.start()
+      fixture.camera.emit(10_000_000_000L)
+      runCurrent()
+      val cameraClosed = CompletableDeferred<Unit>()
+      fixture.camera.closeGate = cameraClosed
+      advanceTimeBy(100L)
+      runCurrent()
+      assertEquals(RPPGSessionPhase.STOPPING, fixture.session.snapshot.phase)
+      assertEquals(100L, fixture.session.snapshot.durationMs)
+      advanceTimeBy(2_000L)
+      assertEquals(100L, fixture.session.snapshot.durationMs)
+      cameraClosed.complete(Unit)
+      runCurrent()
+      val artifact = checkNotNull(fixture.session.snapshot.artifact)
+      assertEquals(100L, artifact.localContext?.durationMs)
+      assertEquals(100L, fixture.session.close().snapshot.durationMs)
+      advanceTimeBy(1_000L)
+      assertEquals(100L, fixture.session.close().snapshot.artifact?.localContext?.durationMs)
+      val restored = RPPGArtifactStore(fixture.root).listArtifacts().single()
+      assertEquals(100L, restored.localContext?.durationMs)
+    }
+  }
+
+  /** 未进入正式测量的正常观察超时是明确的零，不与旧记录未知混淆。 */
+  @Test
+  fun persistsZeroDurationForObservationTimeout() = runTest {
+    withFixture(
+      backgroundScope, testScheduler,
+      config = fastConfig(observationTimeoutNanos = 100_000_000L),
+    ) { fixture ->
+      fixture.session.openPreview()
+      fixture.session.start()
+      fixture.camera.emit(10_000_000_000L)
+      runCurrent()
+      advanceTimeBy(100L)
+      runCurrent()
+      assertEquals(RPPGTerminationReason.OBSERVATION_TIMEOUT, fixture.session.snapshot.termination)
+      assertEquals(0L, fixture.session.snapshot.durationMs)
+      val local = checkNotNull(fixture.session.snapshot.artifact?.localContext)
+      assertEquals(0L, local.durationMs)
+      assertTrue(local.finalized)
+      assertEquals(null, local.productContext)
+    }
+  }
+
+  /** 整条后台业务链持有同一资格，文件间隙也不能热重载。 */
+  @Test
+  fun nativeBusinessAndReloadAdmissionsAreMutuallyExclusive() {
+    val business = checkNotNull(RPPGUpdateGate.tryAcquireBusiness())
+    try {
+      assertEquals("RPPG_SYNC_BUSY", (runCatching { UpdateReloadGate.prepare() }.exceptionOrNull() as? UpdateReloadFailure)?.code)
+    } finally {
+      business.close()
+    }
+    val reload = UpdateReloadGate.prepare()
+    try {
+      assertEquals(null, RPPGUpdateGate.tryAcquireBusiness())
+    } finally {
+      UpdateReloadGate.release(reload)
+    }
+  }
 
   /** 更新先获得资格时，真实被动会话不能调用相机分析绑定。 */
   @Test
@@ -600,7 +672,11 @@ class RPPGSessionTest {
       assertEquals(RPPGSessionPhase.FAILED, state.phase)
       assertEquals("NO_CAMERA_FRAMES", state.error?.code)
       assertTrue(state.artifact == null)
-      assertFalse(fixture.root.walkTopDown().any { it.isFile })
+      assertFalse(File(fixture.root, "acquisition/rppg").walkTopDown().any { it.isFile })
+      val initial = com.healthcvapp.acquisition.rppg.output.RPPGLocalContextStore(fixture.root)
+        .read(checkNotNull(state.sessionId))
+      assertEquals(false, initial?.finalized)
+      assertEquals(null, initial?.durationMs)
     }
   }
 

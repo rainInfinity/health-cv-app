@@ -22,6 +22,8 @@ internal class AndroidRPPGPassiveSessionFactory(
   private val filesDirectory: File,
   private val measurementDurationNanos: Long,
   private val scope: CoroutineScope,
+  private val productContextProvider: () -> Pair<com.healthcvapp.acquisition.delivery.RPPGProductContext?, Long> =
+    { null to 0L },
 ) {
   private val applicationContext = context.applicationContext
 
@@ -55,6 +57,8 @@ internal class AndroidRPPGPassiveSessionFactory(
       sessionSource = RPPGSessionSource.PASSIVE,
       onFirstFrame = onFirstFrame,
       onSnapshot = onSnapshot,
+      localContextDirectory = applicationContext.filesDir,
+      productContextProvider = productContextProvider,
     )
   }
 }

@@ -83,6 +83,8 @@ export interface PassiveCapture extends HybridObject<{ android: 'kotlin' }> {
   /** 查询系统通知开关与既有渠道，不创建渠道或启动服务。 */
   getNotificationSettings(): PassiveCaptureNotificationSettings
   setConfig(config: PassiveCaptureConfig): Promise<PassiveCaptureCommandResult>
+  /** 服务关闭时设置产品归属；null JSON 表示独立本地模式。 */
+  setProductContext(contextJson: string): Promise<PassiveCaptureCommandResult>
   enable(): Promise<PassiveCaptureCommandResult>
   disable(): Promise<PassiveCaptureCommandResult>
   /** 查询已发布的被动 RPPG 结果（v1 三件套或 v2 四件套）。 */

@@ -26,13 +26,17 @@ import com.margelo.nitro.core.Promise
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
+import com.healthcvapp.acquisition.delivery.RPPGProductAccess
+import com.healthcvapp.acquisition.delivery.RPPGProductContext as ProductContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 /** 暴露主动预览、测量、低频状态及完整本地产物查询。 */
 class HybridRPPG : HybridRPPGSpec(), LifecycleEventListener {
   private val reactContext = checkNotNull(NitroModules.applicationContext) {
     "Nitro ReactApplicationContext is unavailable"
   } as? ReactContext ?: throw IllegalStateException("主动 RPPG 需要 ReactContext。")
   private val filesDirectory = reactContext.acquisitionFilesDirectory()
-  private val artifactStore = RPPGArtifactStore(filesDirectory)
+  private val artifactStore = RPPGArtifactStore(filesDirectory, localContextDirectory = reactContext.filesDir)
   private val internalArtifactStore = RPPGArtifactStore(reactContext.filesDir)
   private val listenerIds = AtomicLong(1L)
   private val snapshotListeners = ConcurrentHashMap<Double, (RPPGSnapshot) -> Unit>()
@@ -40,12 +44,16 @@ class HybridRPPG : HybridRPPGSpec(), LifecycleEventListener {
   private val snapshotDispatchLock = Any()
   private var lastPublishedSnapshot: ModelRPPGSessionSnapshot? = null
   private var lastPublishedAtNanos = 0L
+  @Volatile private var productContext: ProductContext? = null
+  @Volatile private var productGeneration = 0L
+  private val productCommandMutex = Mutex()
   private val runtime = RPPGActiveRuntime(
     sessionFactory = AndroidRPPGActiveSessionFactory(
       context = reactContext,
       previewViewProvider = RPPGPreviewRegistry::current,
       lifecycleOwnerProvider = { reactContext.currentActivity as? LifecycleOwner },
       filesDirectory = filesDirectory,
+      productContextProvider = { productContext to productGeneration },
     ),
     onSnapshot = ::publishSnapshot,
   )
@@ -71,13 +79,42 @@ class HybridRPPG : HybridRPPGSpec(), LifecycleEventListener {
   /** 返回当前会话快照，不触发相机或文件副作用。 */
   override fun getSnapshot(): RPPGSnapshot = runtime.snapshot.toNitro()
 
+  /** 归属只能在未打开设备时绑定，不能接管开发采集或替换运行中账号。 */
+  override fun setProductContext(contextJson: String): Promise<RPPGCommandResult> = captureCommand {
+    if (runtime.snapshot.phase !in setOf(ModelRPPGSessionPhase.CLOSED, ModelRPPGSessionPhase.COMPLETED)) {
+      return@captureCommand rejected("SESSION_RUNNING", "请先关闭当前本地会话，再设置产品归属。")
+    }
+    try {
+      val owner = RPPGProductAccess.parse(contextJson)
+      val generation = RPPGProductAccess.generation()
+      if (!RPPGProductAccess.permits(owner, generation)) {
+        return@captureCommand rejected("PRODUCT_AUTHORIZATION_REVOKED", "产品采集资格已失效。")
+      }
+      productContext = owner
+      productGeneration = generation
+      RPPGSessionOperationResult(true, runtime.snapshot).toNitro()
+    } catch (error: Throwable) {
+      rejected("INVALID_PRODUCT_CONTEXT", error.message ?: "产品归属无效。")
+    }
+  }
+
+  private fun rejected(code: String, message: String) = RPPGSessionOperationResult(
+    false, runtime.snapshot, ModelRPPGSessionFailure(code, message),
+  ).toNitro()
+
   /** 显式取得相机租约并打开原生前摄预览。 */
   override fun openPreview(): Promise<RPPGCommandResult> = captureCommand {
+    if (!RPPGProductAccess.permits(productContext, productGeneration)) {
+      return@captureCommand rejected("PRODUCT_AUTHORIZATION_REVOKED", "产品采集资格已失效。")
+    }
     runtime.openPreview().toNitro()
   }
 
   /** 显式开始正式观察；模型仅由该命令创建。 */
   override fun start(): Promise<RPPGCommandResult> = captureCommand {
+    if (!RPPGProductAccess.permits(productContext, productGeneration)) {
+      return@captureCommand rejected("PRODUCT_AUTHORIZATION_REVOKED", "产品采集资格已失效。")
+    }
     runtime.start().toNitro()
   }
 
@@ -179,7 +216,7 @@ class HybridRPPG : HybridRPPGSpec(), LifecycleEventListener {
         errorCode = it.code.toNitroNullable(),
         errorMessage = it.message.toNitroNullable(),
       )
-    }, command)
+    }, { productCommandMutex.withLock { command() } })
 
 
   /** 转换会话命令结果并保留失败时的权威错误状态。 */

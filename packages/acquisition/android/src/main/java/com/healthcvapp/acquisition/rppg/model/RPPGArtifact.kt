@@ -2,6 +2,8 @@
 
 package com.healthcvapp.acquisition.rppg.model
 
+import com.healthcvapp.acquisition.rppg.output.RPPGLocalContext
+
 /** 标识 RPPG 已发布文件集合中的文件用途。 */
 internal enum class RPPGArtifactFileKind {
   /** 会话配置、来源和结束结论。 */
@@ -40,6 +42,8 @@ internal data class RPPGArtifact(
   val sampleCounts: RPPGSessionSampleCounts,
   /** 顺序为元信息、脉搏、频谱心率；v2 另含逐搏心率，v1 不补造。 */
   val files: List<RPPGArtifactFile>,
+  /** 应用内部上下文；旧记录缺失时保持未知，不改变上传文件。 */
+  val localContext: RPPGLocalContext? = null,
 ) {
   /** UTC 秒后的小数补齐九位；每份产物只计算一次，不在比较器中分配。 */
   val startedAtSortKey: String = startedAt.removeSuffix("Z").let { timestamp ->

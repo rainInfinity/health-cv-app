@@ -32,9 +32,68 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.healthcvapp.acquisition.delivery.RPPGProductContext
+import com.healthcvapp.acquisition.delivery.RPPGDeliveries
 
 /** 通过真实本地目录验证已发布产物与临时结果的可见性边界。 */
 class RPPGArtifactStoreTest {
+  /** 归属与时长跨存储实例恢复，上传集合不增加内部上下文文件。 */
+  @Test
+  fun productContextIsImmutableAndRecoveredOutsideUploadFiles() = runTest {
+    withRoot { root ->
+      val internal = File(root, "internal")
+      val context = RPPGLocalContextStore(internal)
+      val owner = RPPGProductContext("https://service.example", "production", 23L)
+      context.begin("owned", "passive", owner)
+      writeCompleteOutput(root, "owned", RPPGSessionSource.PASSIVE)
+      context.finalize("owned", 0L, "observation_timeout")
+      val store = RPPGArtifactStore(root, localContextDirectory = internal)
+      val artifact = store.publish("owned")
+      val restored = RPPGArtifactStore(root, localContextDirectory = internal)
+        .listArtifacts(RPPGSessionSource.PASSIVE).single()
+      assertEquals(artifact, restored)
+      assertEquals(owner, restored.localContext?.productContext)
+      assertEquals(0L, restored.localContext?.durationMs)
+      val delivery = checkNotNull(RPPGDeliveries.fromArtifact(restored))
+      assertEquals(23L, delivery.userId)
+      assertEquals(0L, delivery.durationMs)
+      assertEquals(4, delivery.files.size)
+      assertEquals(listOf("session", "pulse", "hr", "beat"), delivery.files.map { it.logicalName })
+      assertEquals(null, RPPGDeliveries.fromArtifact(restored.copy(
+        termination = RPPGTerminationReason.INTERRUPTED,
+        localContext = restored.localContext?.copy(termination = "interrupted"),
+      )))
+      val json = File(restored.files.first().path).readText()
+      assertFalse(json.contains("userId"))
+      assertFalse(json.contains("durationMs"))
+      assertThrows(IllegalStateException::class.java) { context.finalize("owned", 9L, "target_duration") }
+      assertThrows(IOException::class.java) { context.begin("owned", "passive", owner.copy(userId = 99L)) }
+    }
+  }
+
+  /** 旧记录、未定稿和无产品归属会话均无同步资格，不能绑定当前账号。 */
+  @Test
+  fun missingOrUnfinalizedContextAndLocalModeNeverBecomeDeliveries() = runTest {
+    withRoot { root ->
+      val context = RPPGLocalContextStore(root)
+      val store = RPPGArtifactStore(root)
+      writeCompleteOutput(root, "legacy", RPPGSessionSource.ACTIVE)
+      val legacy = store.publish("legacy")
+      assertEquals(null, legacy.localContext)
+      assertEquals(null, RPPGDeliveries.fromArtifact(legacy))
+
+      context.begin("pending", "active", RPPGProductContext("https://service.example", "production", 23L))
+      writeCompleteOutput(root, "pending", RPPGSessionSource.ACTIVE)
+      assertEquals(null, RPPGDeliveries.fromArtifact(store.publish("pending")))
+
+      context.begin("local", "active", null)
+      context.finalize("local", 0L, "observation_timeout")
+      writeCompleteOutput(root, "local", RPPGSessionSource.ACTIVE)
+      val local = store.publish("local")
+      assertEquals(0L, local.localContext?.durationMs)
+      assertEquals(null, RPPGDeliveries.fromArtifact(local))
+    }
+  }
   @Test
   fun `publishes complete directory and a new store discovers sources`() = runTest {
     withRoot { root ->
@@ -124,6 +183,8 @@ class RPPGArtifactStoreTest {
       writeCompleteOutput(root, sessionId, RPPGSessionSource.PASSIVE, schemaVersion = "rppg-session-v1")
       val artifact = RPPGArtifactStore(root).publish(sessionId)
       assertEquals("2025-07-20T10:00:00Z", artifact.startedAt)
+      assertEquals(null, artifact.localContext)
+      assertEquals(null, RPPGDeliveries.fromArtifact(artifact))
       assertEquals(
         listOf(RPPGArtifactFileKind.SESSION_JSON, RPPGArtifactFileKind.PULSE, RPPGArtifactFileKind.HEART_RATE),
         artifact.files.map { it.kind },

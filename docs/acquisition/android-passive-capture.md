@@ -4,6 +4,8 @@
 
 只有用户明确启用并满足相机、通知条件后，Android 前台服务才等待新的真实解锁机会。进入页面、读取快照、保存配置或收到深链都不会启用服务；离页只解除 UI 订阅，不停止服务。拒绝相机、拒绝通知或关闭通知渠道分别报告 `CAMERA_PERMISSION_DENIED`、`NOTIFICATION_PERMISSION_DENIED`、`NOTIFICATION_CHANNEL_DISABLED`，不会启动服务或打开相机。系统未在限定时间确认服务启动时报告 `FOREGROUND_SERVICE_START_TIMEOUT`，不假报运行中。
 
+产品无扰启用前须确认登录身份和匹配模型，调用 `setProductContext({ serviceBaseUrl, channel, userId })` 固定归属；原生实际启用及每次真实解锁再次校验认证资格和撤权代次。运行中的 Dev 本地服务不能被产品接管，需先明确关闭。独立 Dev 使用 `setProductContext()` 清空产品模式，保留不登录、不上传的本地能力。
+
 厂商后台设置与 Android 运行时权限分开，应用不能通用地读取或授予。启用按钮提供后台设置引导，用户确认已设置或不适用后才继续授权。Honor 的“允许后台活动”等设置需用户手动管理，不能据此保证其他机型的后台相机行为。
 
 状态依次如实报告 `disabled`、`starting`、`waiting`、`observing`、`measuring`、`stopping` 和 `failed`。持续通知使用静默渠道，提供“关闭无扰采集”操作；普通关闭、系统停止、进程死亡或普通启动不会自动恢复，需用户重新启用。唯一例外是用户本次明确确认的同进程热更新交接，规则如下。
@@ -18,7 +20,7 @@
 
 ## 共用内核与独立生命周期
 
-服务在自身生命周期下创建共用 `RPPGSession`，复用主动 RPPG 的算法与结果存储，各会话的状态、配置、算法实例和相机租约独立。CameraX 仅绑定 `ImageAnalysis`，不创建 `Preview`、隐藏 `Surface`、视频临时文件或 JavaScript 实时波形订阅；不录音、不自动上传。
+服务在自身生命周期下创建共用 `RPPGSession`，复用主动 RPPG 的算法与结果存储，各会话的状态、配置、算法实例和相机租约独立。CameraX 仅绑定 `ImageAnalysis`，不创建 `Preview`、隐藏 `Surface`、视频临时文件或 JavaScript 实时波形订阅；不录音。正常产品产物交给独立后台同步，Dev 本地产物不交付。
 
 会话启动时开始有界观察计时，默认上限 5 秒，包含相机绑定时间。连续满足共用就绪条件后才开始正式计时；观察帧不回填。正式目标从就绪状态转换的单调时刻起算；丢脸或 ROI 失效时不复用旧颜色样本，按共用算法切段，但不延长截止时刻。
 
@@ -30,11 +32,13 @@
 
 `createUpdateReloadClient()` 提供只读 `getSnapshot()`、低频 `subscribe()`、`prepareReload()`、`cancelReload(token)` 和 `completeHandoff()`。快照为 `{ busyReason, reloading }`；忙碌原因使用稳定代码。快照仅供呈现，不能替代真正重载前的原子准入。准备成功才返回不透明令牌，失败抛带 `code` 的结构化异常；应用业务还须先冻结检测准备及当前轮云端写入／结果等待。
 
-主动 PPG、RPPG、独立传感器的真实在途命令、相机持有、样本／文件收尾均阻止重载。命令在 Nitro Promise 调度前登记，资格取得后拒绝新采集；资源登记只补充更新互斥，不取代原有相机、传感器或会话所有权。原生忙碌代码包括 `PPG_COMMAND`、`RPPG_COMMAND`、`SENSOR_COMMAND`、`CAMERA_ACTIVE`、`SENSOR_ACTIVE`、`PPG_FILES_PENDING`、`FILES_PENDING` 和 `PASSIVE_*`。
+主动 PPG、RPPG、独立传感器的真实在途命令、相机持有、样本／文件收尾均阻止重载。命令在 Nitro Promise 调度前登记，资格取得后拒绝新采集；资源登记只补充更新互斥，不取代原有相机、传感器或会话所有权。原生忙碌代码包括 `PPG_COMMAND`、`RPPG_COMMAND`、`SENSOR_COMMAND`、`CAMERA_ACTIVE`、`SENSOR_ACTIVE`、`PPG_FILES_PENDING`、`FILES_PENDING`、`RPPG_SYNC_BUSY` 和 `PASSIVE_*`。同步与认证刷新通过公开 `RPPGUpdateGate.tryAcquireBusiness()` 整链持有资格，文件间隙也不放行；暂停且无在途操作的记录不持有资格。
 
 无扰只有实际处于 `waiting` 时允许协调关闭。更新与真实解锁进入同一服务串行边界：解锁已经取得会话资格，则更新拒绝且不停止该会话；更新先取得资格，则停止接受后续解锁并关闭通知和等待服务。`starting`、`observing`、`measuring`、`stopping` 及仍未释放资源的失败态均拒绝，不排队等待、不为更新中断测量，也不在业务结束后自动重启。准备失败由原生撤销已取得资格；没有确认服务关闭时不返回成功令牌。
 
 准备成功后，原生只在当前进程保存一次性令牌、此前实际开启事实及同一份配置，并清理旧 JS 的无扰状态监听。新根重新订阅真实快照；`completeHandoff()` 核对新环境与原生前台事实，首次前台尝试前消费恢复资格，等待实际启动回执后释放重载门控。新根或前台重复通知最多恢复一次；后台只保留待前台交接，不强开相机前台服务。恢复沿用每次正常启用的新周期，只进入等待，下一次新的真实解锁才可打开相机，不恢复旧会话、旧逐搏值或错过的解锁。
+
+产品等待意图还保留原归属及授权代次，恢复前再次校验原账号资格。退出、换号或明确关闭同步撤销旧恢复意图；迟到的重载回调及重新登录都不能自动启用。普通进程启动仍不恢复无扰。
 
 重载调用失败时，仍可工作的旧环境使用 `cancelReload(token)` 消费同一资格恢复等待；后台取消同样延至前台。应用须重新连接已清理的无扰监听并刷新真实快照。恢复不会请求新权限或重复厂商设置说明；权限、通知或渠道失效时返回真实失败并保持关闭，资格已消费，不因后续前台通知反复尝试。显式关闭撤销尚未消费的恢复意图，迟到通知不能重新开启。无扰原本关闭时，交接只释放门控，不启动服务。
 
@@ -51,11 +55,21 @@ RPPG 文件路径、字段、时间精度、完整发布条件及全部合法终
 
 `PassiveCaptureClient` 提供服务快照、通知设置、启停和配置保存；`listArtifacts()` 返回共用 `RPPGArtifact`，包含来源、终止原因、信号结论、样本计数及文件引用。被动来源为 `passive`。新v2会话包含 `session.json/pulse.csv/hr.csv/beat.csv`；旧v1三件套仍可查，不补造逐搏序列。
 
-`listVideoArtifacts()` 独立查询升级前已完成且可读的 `PassiveVideoArtifact`，保留真实宽高、时长、大小和内部 `files/passive-capture/<sessionId>/video.mp4` 路径。旧视频仅供历史查询，不重编码、不迁移、不删除、不转换为RPPG，也不再生成新录像。新RPPG结果保存在 `Android/data/com.healthcvapp.mobile/files/acquisition/rppg/`，查询合并已有内部结果；新旧文件均不自动上传或清理。外部目录不需要新增存储权限，但普通应用访问仍受限制，卸载应用仍会删除文件，不等于公共共享存储。
+`listVideoArtifacts()` 独立查询升级前已完成且可读的 `PassiveVideoArtifact`，保留真实宽高、时长、大小和内部 `files/passive-capture/<sessionId>/video.mp4` 路径。旧视频仅供历史查询，不重编码、不迁移、不删除、不转换为 RPPG，也不再生成新录像。新 RPPG 结果保存在 `Android/data/com.healthcvapp.mobile/files/acquisition/rppg/`，查询合并已有内部结果；仅新的可信正常产品四文件具备同步资格，旧文件与本地 Dev 不自动补传，所有文件不自动清理。外部目录不需要新增存储权限，卸载仍会删除，不等于公共共享存储。
 
 公共路径和原子文件操作由 `AcquisitionPaths`／`AcquisitionFileStore` 维护；历史视频的媒体轨检查与扫描由 `PassiveVideoArtifactStore` 负责。新会话由共用 `RPPGSession`／`RPPGArtifactStore` 持有相机并发布完整结果，不经过旧视频 `Finalize` 路径。
 
 开发页“被动RPPG”按最新会话在前展示最近20条历史，包含UTC开始时间的本地显示、冻结配置、正式目标、频谱窗、有效窗口数及频谱均值。均值只对本轮完整 `hr.csv` 的有效窗口计算，无有效窗显示 `--`。逐搏序列按需展开，列出片段、相对会话首帧的秒数、bpm与RR毫秒；先对绝对纳秒作整数相减再换算，不补点或跨片段连线。旧记录无逐搏文件与新记录没有合格逐搏分别说明。每文件最多512 KiB、4096行，超限或读取失败不以部分数据冒充完整均值；记录仅供工程评估，不进入首页或云端健康历史。
+
+## 原生后台同步与退出
+
+每轮从启用时的原生绑定复制归属，在正式会话前保存内部上下文；正常定稿、四文件发布及相机释放后，`RPPGDeliveries` 在独立 IO 作用域交付，不依赖 React、JS 订阅或页面焦点。采集可回到等待，后续解锁不等待网络。普通关闭无扰只停止采集和中断当前未完成会话，先前已正常登记的同步可继续，文件保留。
+
+服务声明 `camera|dataSync` 及 `FOREGROUND_SERVICE_DATA_SYNC`，但等待／采集本身只启用 camera 用途。同步执行器通过公开 `RPPGBackgroundExecution.tryAcquireDataSync()` 借用实际宿主，使用 Android 公共前台服务 API 加上 dataSync 并复用同一静默通知；执行句柄结束立即撤销 dataSync。普通关闭时若已有上传，可降为仅 dataSync 的短时宿主，写链结束停止，不保持相机服务或重新开启采集。通知只表达文件正在同步，不显示健康数据或宣称有效心率。没有采集宿主时的主动上传由同步模块提供合法的短时 dataSync 服务；平台拒绝启动不能伪装成立即执行。
+
+预算、有时限唤醒锁、断网暂停及恢复 Worker 由同步模块持有；采集不在等待网络期间占用相机，也不通过重启相机服务取得执行资格。Android 15 宿主 dataSync 超时调用已注册取消处理器，撤销恢复意图并关闭无扰；不会自动复活采集。实际服务类型切换与厂商后台行为仍须真机验证。
+
+退出先由认证权威推进代次，调用公开 `RPPGProductAccess.revoke(context)` 同步关掉新解锁及更新恢复资格，再取消／暂停旧账号同步，并等待 `suspend close(context)` 的相机和文件关闭屏障。关闭失败保留真实失败和可重试资源，撤权不回滚；其他账号不能接管旧文件。原账号重新登录只恢复其可恢复同步项，不自动启用无扰。
 
 ## 操作与真机边界
 
