@@ -1,6 +1,6 @@
 {
   "name": "@health-cv-app/native",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "main": "index.ts",
   "dependencies": {
     "@health-cv-app/acquisition": "workspace:*",
