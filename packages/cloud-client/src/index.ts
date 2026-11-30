@@ -25,6 +25,8 @@ export interface CloudProgress {
 
 /** 定义单次请求的取消、超时和文件传输控制项。 */
 export interface CloudRequestOptions {
+  /** 认证 broker 为本次请求取得的私有 Access；不进入业务缓存或日志。 */
+  accessToken?: string;
   /** 调用方提供的取消信号。 */
   signal?: AbortSignal;
   /** 覆盖客户端默认请求超时时间，单位为毫秒。 */

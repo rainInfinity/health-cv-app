@@ -958,3 +958,52 @@ test('上传传输达到总量后仍等待服务器结果', async (t) => {
     typeof event.totalBytes === 'number' && event.loadedBytes >= event.totalBytes,
   ));
 });
+
+test('面部零时长完整发送，详情及健康记录保留无扰来源和空质量', async (t) => {
+  const requests = [];
+  const measurement = { captureMethod: 'face', captureMode: 'passive', durationMs: 0 };
+  const healthRecord = {
+    recordId: '211:heartRate', taskId: 211, metric: 'heartRate', submittedAt: '2026-11-28 08:30:00',
+    ...measurement, readings: [{ code: 'hr', value: 80.375, unit: 'beats_per_minute' }],
+    quality: null, riskLevel: null, modelId: 17, versionId: 23, version: '1.2.0', algorithmKey: 'rppg.passive.offline.hr.v1',
+  };
+  const detail = {
+    taskId: 211, modelId: 17, modelCode: 'rppg.passive.offline.hr', modelName: '无扰心率',
+    versionId: 23, version: '1.2.0', status: 'SUCCEEDED', isExample: false,
+    createdAt: '2026-11-28 08:29:00', submittedAt: '2026-11-28 08:30:00',
+    startedAt: '2026-11-28 08:30:01', finishedAt: '2026-11-28 08:30:02',
+    measurement, qualityFailure: null, result: { hr: 80.375, source: 'passive' },
+  };
+  const { server, baseUrl } = await startServer(async (request, response) => {
+    requests.push({ method: request.method, url: request.url, body: await readRequestBody(request) });
+    sendJson(response, 200, { code: 'OK', data: request.url.endsWith('/latest') ? {
+      heartRate: healthRecord, bloodPressure: null, respirationRate: null, oxygenSaturation: null, diabetesRisk: null,
+    } : detail });
+  });
+  t.after(() => closeServer(server));
+  const client = createCloudClient({ baseUrl, channel: 'android-cn', getAccessToken: () => 'access' });
+  await client.tasks.submit(211, { measurement });
+  const task = await client.tasks.getById(211);
+  const latest = await client.measurements.latest();
+  assert.deepEqual(JSON.parse(requests[0].body), { measurement: { captureMethod: 'face', captureMode: 'passive', durationMs: 0 } });
+  assert.deepEqual(task.measurement, measurement);
+  assert.deepEqual(latest.heartRate, healthRecord);
+});
+
+test('请求局部凭据不被并发全局来源替换，认证接口不附带Access', async (t) => {
+  const requests = [];
+  const { server, baseUrl } = await startServer(async (request, response) => {
+    requests.push({ url: request.url, token: request.headers.authorization });
+    await readRequestBody(request);
+    sendJson(response, 200, { code: 'OK', data: request.url.endsWith('/login') ? { accessToken: 'new', refreshToken: 'refresh' } : { userId: 7, username: 'member' } });
+  });
+  t.after(() => closeServer(server));
+  const client = createCloudClient({ baseUrl, channel: 'android-cn', getAccessToken: () => 'unrelated-current' });
+  await Promise.all([
+    client.users.getMe({ accessToken: 'leased-first' }),
+    client.users.getMe({ accessToken: 'leased-second' }),
+    client.auth.login({ username: 'member', password: 'example-password' }, { accessToken: 'must-not-send' }),
+  ]);
+  assert.deepEqual(requests.filter((r) => r.url.endsWith('/users/me')).map((r) => r.token).sort(), ['Bearer leased-first', 'Bearer leased-second']);
+  assert.equal(requests.find((r) => r.url.endsWith('/login')).token, undefined);
+});

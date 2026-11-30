@@ -13,9 +13,9 @@ import type { ApiResponse } from './types';
 
 type QueryParams = Readonly<Record<string, string | number | boolean | undefined>>;
 type ParsedJson = { valid: true; value: unknown } | { valid: false };
-type CloudAxiosRequestConfig = AxiosRequestConfig & { requiresAccessToken: boolean };
+type CloudAxiosRequestConfig = AxiosRequestConfig & { requiresAccessToken: boolean; accessToken?: string };
 
-type InternalCloudAxiosRequestConfig = InternalAxiosRequestConfig & { requiresAccessToken?: boolean };
+type InternalCloudAxiosRequestConfig = InternalAxiosRequestConfig & { requiresAccessToken?: boolean; accessToken?: string };
 
 /** 单个资源请求的内部定义，不包含任意 Axios 配置。 */
 export interface HttpRequest<TResponse = unknown> {
@@ -356,7 +356,7 @@ export function createHttpClient(options: CloudClientOptions): HttpClient {
   client.interceptors.request.use((config) => {
     const requestConfig = config as InternalCloudAxiosRequestConfig;
     if (requestConfig.requiresAccessToken) {
-      const accessToken = options.getAccessToken();
+      const accessToken = requestConfig.accessToken ?? options.getAccessToken();
       if (accessToken) {
         config.headers.set('Authorization', `Bearer ${accessToken}`);
       }
@@ -405,6 +405,7 @@ export function createHttpClient(options: CloudClientOptions): HttpClient {
       signal: requestOptions?.signal,
       timeout: resolveTimeout(requestOptions?.timeoutMs, options.timeoutMs),
       requiresAccessToken,
+      accessToken: requestOptions?.accessToken,
       responseType,
     };
 
@@ -426,6 +427,7 @@ export function createHttpClient(options: CloudClientOptions): HttpClient {
       signal: input.options?.signal,
       timeout: resolveTimeout(input.options?.timeoutMs, options.timeoutMs),
       requiresAccessToken: input.requiresAccessToken,
+      accessToken: input.options?.accessToken,
       responseType: 'blob',
     };
 

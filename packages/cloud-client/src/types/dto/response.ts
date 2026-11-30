@@ -1,5 +1,7 @@
 /** 集中定义普通渠道 API 的响应 DTO。 */
 
+import type { Req } from './request';
+
 export namespace Rsp {
   /** 注册、登录与令牌续期响应。 */
   export namespace Auth {
@@ -118,9 +120,9 @@ export namespace Rsp {
       /** 冻结提交时间原字符串（Asia/Shanghai），不解析为 Date。 */
       submittedAt: string;
       /** 客户端自报采集方式；旧任务未知时为 null。 */
-      captureMethod: 'fingertip' | 'fingertip_chest' | null;
+      captureMethod: 'fingertip' | 'fingertip_chest' | 'face' | null;
       /** 客户端自报采集来源；旧任务未知时为 null。 */
-      captureMode: 'active' | null;
+      captureMode: 'active' | 'passive' | null;
       /** 原始实际毫秒时长；旧任务未知时为 null。 */
       durationMs: number | null;
       /** 原始读数；血压两项来自同一任务。 */
@@ -230,15 +232,8 @@ export namespace Rsp {
     /** 任务详情的质量拒绝信息；非拒绝任务及无有效历史明细时为 null。 */
     export type QualityFailure = LowScoreQualityFailure | NoValidSignalQualityFailure;
 
-    /** 服务端随提交冻结的采集属性。 */
-    export interface Measurement {
-      /** 客户端自报的采集方式。 */
-      captureMethod: 'fingertip' | 'fingertip_chest';
-      /** 客户端自报的主动采集来源。 */
-      captureMode: 'active';
-      /** 原生正式窗口的实际整数毫秒时长。 */
-      durationMs: number;
-    }
+    /** 服务端随提交冻结的完整采集属性；面部允许零时长。 */
+    export type Measurement = Req.Tasks.Measurement;
 
     /** 任务详情；算法结果仅作为后端原始对象保留。 */
     export interface TaskDetail extends TaskSummary {

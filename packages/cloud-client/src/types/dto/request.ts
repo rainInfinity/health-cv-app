@@ -93,15 +93,22 @@ export namespace Req {
       modelId: number;
     }
 
-    /** 随最终提交冻结的完整采集属性；不由 SDK 补默认值。 */
-    export interface Measurement {
-      /** 客户端自报的采集方式。 */
+    /** 随提交冻结的完整采集属性；SDK 不补默认值或修改原生实际时长。 */
+    export type Measurement = {
+      /** 接触式采集方式。 */
       captureMethod: 'fingertip' | 'fingertip_chest';
-      /** 客户端自报的主动采集来源。 */
+      /** 接触式仅支持主动采集。 */
       captureMode: 'active';
-      /** 原生正式窗口的实际整数毫秒时长。 */
+      /** 正式窗口的实际正整数毫秒时长。 */
       durationMs: number;
-    }
+    } | {
+      /** 面部 RPPG 采集。 */
+      captureMethod: 'face';
+      /** 对应主动或无扰模型的真实来源。 */
+      captureMode: 'active' | 'passive';
+      /** 冻结实际整数毫秒；未进入正式测量时为 0。 */
+      durationMs: number;
+    };
 
     /** 草稿最终提交请求；后端兼容不传请求体。 */
     export interface SubmitTaskRequest {
