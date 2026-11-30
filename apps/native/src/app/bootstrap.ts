@@ -3,9 +3,10 @@
 import * as SecureStore from 'expo-secure-store';
 import { createCloudClient } from '@health-cv-app/cloud-client';
 import type { CloudClient } from '@health-cv-app/cloud-client';
+import { getCloudSyncClient } from '@health-cv-app/cloud-sync';
 import type { QueryClient } from '@tanstack/react-query';
 
-import { createSecureCredentialStore } from './auth/credentials';
+import { createLegacyCredentialStore } from './auth/credentials';
 import { createAuthScope } from './auth/scope';
 import { createAuthSessionManager } from './auth/session';
 import type { AuthSessionManager } from './auth/session';
@@ -38,29 +39,28 @@ export interface AppServices {
 export function createAppServices(config: RuntimeConfig): AppServices {
   const scope = createAuthScope(config.baseUrl, config.channel);
   const queryClient = createAppQueryClient();
-  const accessTokenSource = { current: null as string | null };
   const client = createCloudClient({
     baseUrl: scope.serviceRoot,
     channel: scope.channel,
-    getAccessToken: () => accessTokenSource.current,
+    getAccessToken: () => null,
   });
-  const credentials = createSecureCredentialStore(scope, SecureStore);
+  const native = getCloudSyncClient();
+  const legacyCredentials = createLegacyCredentialStore(scope, SecureStore);
   const auth = createAuthSessionManager({
-    client,
+    native,
     scope,
-    credentials,
+    legacyCredentials,
     queryClient,
-    accessTokenSource,
   });
   const queries = createAppQueries(client, auth, queryClient, scope);
 
-  const measurements = createMeasurementServices(client, auth, queries, queryClient);
+  const measurements = createMeasurementServices(client, auth, queries, queryClient, () => native.collectClientMetadata());
   return { client, auth, queryClient, queries, scope, measurements };
 }
 
 const runtimeConfig = readRuntimeConfig();
 
-/** 云端配置缺失时接触式产品门控反馈不可用，独立开发及面部本地路径不变。 */
+/** 云端配置缺失时产品云端门控不可用，独立开发本地路径保持可用。 */
 export const appServices = runtimeConfig ? createAppServices(runtimeConfig) : null;
 
 if (appServices) {

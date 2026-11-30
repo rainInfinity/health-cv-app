@@ -15,6 +15,10 @@ import { accumulateRPPGHeartRateSnapshot, createEmptyRPPGHeartRateSummary } from
 import { appendRPPGWaveformHistory, createRPPGWaveformHistory } from '@/app/rppg/rppgWaveform'
 import type { RPPGWaveformHistory } from '@/app/rppg/rppgWaveform'
 import { updateActivities } from '@/app/updates/activity'
+import { useMeasurementAccess } from '@/app/measurement/useMeasurementAccess'
+import { prepareRPPGProductContext } from '@/app/rppg/productContext'
+import { useStore } from '@nanostores/react'
+import { observeRPPGSession, refreshRPPGResults, rppgSyncReadFailed, rppgSyncViews } from '@/app/rppg/syncRuntime'
 
 /** 创建不包含设备副作用的初始快照。 */
 function emptySnapshot(): RPPGSnapshot {
@@ -36,7 +40,10 @@ function errorCode(error: unknown): string {
 /** 保留本页 runtime 所有权；已关闭客户端不再用于新一轮检测。 */
 export function useFaceMeasurement() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
+  const checkAccess = useMeasurementAccess()
   const [snapshot, setSnapshot] = useState(emptySnapshot)
+  const syncViews = useStore(rppgSyncViews)
+  const syncReadFailed = useStore(rppgSyncReadFailed)
   const [summary, setSummary] = useState(createEmptyRPPGHeartRateSummary)
   const waveformHistory = useRef<RPPGWaveformHistory | null>(null)
   if (waveformHistory.current == null) waveformHistory.current = createRPPGWaveformHistory()
@@ -63,6 +70,10 @@ export function useFaceMeasurement() {
   const frozenElapsed = useRef(0)
   const backgrounded = useRef(false)
 
+  useFocusEffect(useCallback(() => {
+    return snapshot.sessionId ? observeRPPGSession(snapshot.sessionId) : undefined
+  }, [snapshot.sessionId]))
+
   /** 页面计时只由 measuring 通知启动，绝不与原生绝对纳秒相减。 */
   const freezeClock = useCallback(() => {
     if (clockOrigin.current != null) {
@@ -80,6 +91,10 @@ export function useFaceMeasurement() {
         if (clockOrigin.current == null) clockOrigin.current = performance.now() - frozenElapsed.current
       } else {
         freezeClock()
+      }
+      if (next.artifact?.durationMs != null) {
+        frozenElapsed.current = next.artifact.durationMs
+        setElapsedMillis(next.artifact.durationMs)
       }
       setSnapshot(next)
       if (next.sessionId != null) {
@@ -274,6 +289,8 @@ export function useFaceMeasurement() {
     setSnapshot(emptySnapshot())
     run(async () => {
       if (Platform.OS !== 'android') throw { code: 'PLATFORM_UNSUPPORTED' }
+      if (!await checkAccess('face') || cancelStart.current || !mounted.current) return
+      const prepared = await prepareRPPGProductContext('active')
       let runtime = client.current
       if (runtime != null && runtime.getSnapshot().phase !== 'preview') {
         await closeRuntime()
@@ -286,6 +303,7 @@ export function useFaceMeasurement() {
         setRuntimePresent(true)
       }
       attachClient(runtime, currentGeneration)
+      await runtime.setProductContext(prepared.context)
       await runtime.requestCameraPermission()
       if (cancelStart.current || !mounted.current) return
       if (AppState.currentState !== 'active') throw { code: 'APP_BACKGROUND' }
@@ -301,9 +319,11 @@ export function useFaceMeasurement() {
       }
       if (cancelStart.current || !mounted.current) return
       if (AppState.currentState !== 'active' || backgrounded.current) throw { code: 'APP_BACKGROUND' }
+      if (!prepared.isCurrent()) throw { code: 'SESSION_CHANGED' }
       if (runtime.getSnapshot().phase !== 'preview') await runtime.openPreview()
       if (cancelStart.current || !mounted.current) return
       if (AppState.currentState !== 'active' || backgrounded.current) throw { code: 'APP_BACKGROUND' }
+      if (!prepared.isCurrent()) throw { code: 'SESSION_CHANGED' }
       await runtime.start()
     })
   }
@@ -316,6 +336,7 @@ export function useFaceMeasurement() {
   }
 
   return {
+    syncView: snapshot.sessionId ? syncViews.get(snapshot.sessionId) ?? null : null, syncReadFailed, refreshResults: refreshRPPGResults,
     snapshot, waveformHistory: waveformHistory.current, waveformKey: generation.current, summary, elapsedMillis, previewMounted, onPreviewLayout,
     busy: busy || leaving || snapshot.phase === 'stopping', leaving, pendingAction, localError, closeFailed,
     start, stop,

@@ -1,7 +1,7 @@
 // 为 Native 认证、凭据和查询行为测试提供隔离依赖。
 
 const {
-  createSecureCredentialStore,
+  createLegacyCredentialStore,
 } = require('../node_modules/.cache/native-test/app/auth/credentials.js');
 const {
   createAuthScope,
@@ -31,7 +31,7 @@ function tokens(accessToken = 'access-old', refreshToken = 'refresh-old') {
   return { accessToken, refreshToken };
 }
 
-function createHarness({ scope: suppliedScope, client: clientOverrides = {}, secureStore: storeOverrides = {} } = {}) {
+function createHarness({ scope: suppliedScope, client: clientOverrides = {}, secureStore: storeOverrides = {}, native: nativeOverrides = {} } = {}) {
   const scope = suppliedScope ?? createAuthScope('https://service.example', 'android-cn');
   const entries = new Map();
   const operations = { reads: 0, writes: 0, deletes: 0 };
@@ -54,7 +54,7 @@ function createHarness({ scope: suppliedScope, client: clientOverrides = {}, sec
     },
     ...storeOverrides,
   };
-  const credentials = createSecureCredentialStore(scope, secureStore);
+  const legacyCredentials = createLegacyCredentialStore(scope, secureStore);
   const account = { userId: 17, username: 'test-user' };
   const client = {
     auth: {
@@ -100,18 +100,95 @@ function createHarness({ scope: suppliedScope, client: clientOverrides = {}, sec
       ...clientOverrides.tasks,
     },
   };
+  // 此端口只为前台查询测试提供原生协议夹具；刷新竞争由真实 Kotlin broker 测试覆盖。
+  let nativeTokens = null;
+  let takenOver = false;
+  let migrationComplete = false;
+  let snapshot = { generation: 0, credentialVersion: 0, status: 'restoring' };
+  const listeners = new Set();
+  const nativeCalls = [];
   const accessTokenSource = { current: null };
+  const notify = () => { for (const listener of listeners) listener(); };
+  const identity = async () => {
+    if (!nativeTokens) { snapshot.status = 'anonymous'; notify(); return null; }
+    const result = await client.users.getMe({ signal: new AbortController().signal });
+    snapshot = { ...snapshot, ...result, status: migrationComplete ? 'authenticated' : 'unavailable' };
+    notify();
+    return result;
+  };
+  const native = {
+    async configure() {},
+    authSnapshot() { return JSON.stringify(snapshot); },
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    async authCommand(action, encoded) {
+      const payload = JSON.parse(encoded);
+      nativeCalls.push({ action, payload });
+      let data = null;
+      try {
+        if (action === 'migrationStatus') {
+          if (payload.beginCleanup) migrationComplete = false;
+          data = { takenOver, complete: migrationComplete };
+        } else if (action === 'importLegacy') {
+          nativeTokens = { ...payload };
+          takenOver = true;
+          snapshot.credentialVersion += 1;
+          data = await identity();
+        } else if (action === 'completeMigration') {
+          takenOver = true;
+          migrationComplete = true;
+          data = await identity();
+        } else if (action === 'restore') {
+          data = snapshot.status === 'authenticated' ? account : await identity();
+        } else if (action === 'register') {
+          data = await client.auth.register(payload);
+        } else if (action === 'login') {
+          snapshot = { generation: snapshot.generation + 1, credentialVersion: snapshot.credentialVersion, status: 'restoring' };
+          notify();
+          nativeTokens = await client.auth.login(payload);
+          snapshot.credentialVersion += 1;
+          data = await identity();
+        } else if (action === 'lease' || action === 'refresh') {
+          if (payload.generation !== snapshot.generation) throw Object.assign(new Error(), { code: 'session-changed' });
+          if (action === 'refresh' && payload.credentialVersion === snapshot.credentialVersion) {
+            nativeTokens = await client.auth.refresh(nativeTokens.refreshToken);
+            snapshot.credentialVersion += 1;
+          }
+          accessTokenSource.current = nativeTokens.accessToken;
+          data = { accessToken: nativeTokens.accessToken, generation: snapshot.generation, credentialVersion: snapshot.credentialVersion };
+        } else if (action === 'logout') {
+          const previous = nativeTokens;
+          nativeTokens = null;
+          accessTokenSource.current = null;
+          snapshot = { generation: snapshot.generation + 1, credentialVersion: snapshot.credentialVersion, status: 'anonymous' };
+          notify();
+          let remoteRevocation = previous ? 'confirmed' : 'not-attempted';
+          if (previous) try { await client.auth.logout(previous.refreshToken); } catch { remoteRevocation = 'unconfirmed'; }
+          data = { remoteRevocation, credentialDeletion: 'succeeded', acquisitionClosure: 'succeeded' };
+        }
+        return JSON.stringify({ snapshot, data });
+      } catch (error) {
+        if (error.kind === 'network' || error.kind === 'timeout') {
+          snapshot = { ...snapshot, status: 'unavailable', reason: 'network' };
+        }
+        notify();
+        return JSON.stringify({ snapshot, error: { kind: error.kind ?? 'session', code: error.code ?? 'request-failed', status: error.status } });
+      }
+    },
+    ...nativeOverrides,
+  };
+  // 仅测试夹具允许播种旧记录；生产适配器没有 write API。
+  const credentials = {
+    async write(pair) {
+      await secureStore.setItemAsync(require('../node_modules/.cache/native-test/app/auth/scope.js').createCredentialStorageKey(scope), JSON.stringify(pair));
+    },
+    async read() { return takenOver ? nativeTokens : legacyCredentials.read(); },
+    async delete() { return legacyCredentials.delete(); },
+  };
   const queryClient = createAppQueryClient();
   queryClients.add(queryClient);
-  const auth = createAuthSessionManager({
-    client,
-    scope,
-    credentials,
-    queryClient,
-    accessTokenSource,
-  });
+  const auth = createAuthSessionManager({ native, scope, legacyCredentials, queryClient });
 
-  return { scope, entries, operations, faults, secureStore, credentials, client, accessTokenSource, queryClient, auth };
+  return { scope, entries, operations, faults, secureStore, credentials, legacyCredentials, client, native, nativeCalls, accessTokenSource, queryClient, auth };
 }
 
 /** 清理测试创建的查询客户端及其回收定时器。 */

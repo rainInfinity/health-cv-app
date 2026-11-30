@@ -44,7 +44,7 @@ export function PassiveHeartRateCard() {
   const snapshot = useStore(passiveCaptureSnapshot)
   const busy = useStore(passiveCaptureBusy)
   const errorCode = useStore(passiveCaptureError)
-  const requestEnable = usePassiveCaptureEnable()
+  const requestEnable = usePassiveCaptureEnable('product')
   const focused = useIsFocused()
   const [foreground, setForeground] = useState(AppState.currentState === 'active')
   const [reduceMotion, setReduceMotion] = useState(true)

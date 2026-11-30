@@ -24,12 +24,14 @@ function harness({ status = 'authenticated', modelFails = false } = {}) {
   return { check, calls, notices, blur() { cleanup() }, changeAccount(userId) { generation++; identity = { status: 'authenticated', userId, username: 'other' } } }
 }
 
-test('未登录、恢复中与不可确认均不访问目录、不启动；仅游客进入现有登录', async () => {
-  for (const status of ['anonymous', 'restoring', 'unavailable']) {
-    const h = harness({ status })
-    assert.equal(await h.check('fingertip'), false)
-    assert.equal(h.calls.filter((call) => call[0] === 'model').length, 0)
-    assert.deepEqual(h.calls.filter((call) => call[0] === 'navigate'), status === 'anonymous' ? [['navigate', 'Login']] : [])
+test('全部产品入口未登录、恢复中与不可确认均不访问目录；仅游客进入现有登录', async () => {
+  for (const method of ['face', 'passive', 'fingertip', 'chest']) {
+    for (const status of ['anonymous', 'restoring', 'unavailable']) {
+      const h = harness({ status })
+      assert.equal(await h.check(method), false)
+      assert.equal(h.calls.filter((call) => call[0] === 'model').length, 0)
+      assert.deepEqual(h.calls.filter((call) => call[0] === 'navigate'), status === 'anonymous' ? [['navigate', 'Login']] : [])
+    }
   }
 })
 
@@ -50,10 +52,10 @@ test('目录准备期间换号或离页不能继续本次开始', async () => {
   assert.deepEqual(leave.calls, [['model', 'fingertip']])
 })
 
-test('准备跳过不能替代云端门控，缺场景不放行；面部本地路径不查询或上传', async () => {
-  const h = harness({ modelFails: true })
-  assert.equal(await h.check('fingertip'), false)
-  assert.deepEqual(h.calls, [['model', 'fingertip']])
-  assert.equal(await h.check('face'), true)
-  assert.equal(h.calls.length, 1)
+test('准备跳过不能替代目录门控，面部与无扰缺匹配模型同样不放行', async () => {
+  for (const method of ['fingertip', 'chest', 'face', 'passive']) {
+    const h = harness({ modelFails: true })
+    assert.equal(await h.check(method), false)
+    assert.deepEqual(h.calls, [['model', method]])
+  }
 })

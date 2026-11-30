@@ -72,9 +72,10 @@ export const WavePanel = styled.View`
   padding-top: 8px;
 `
 
-/** 单一主操作保留 Demo 的百分之九十宽度。 */
+/** 主操作及原任务重取保持现有宽度与独立触控间距。 */
 export const Footer = styled.View`
   width: 90%;
   align-self: center;
   margin-top: 16px;
+  gap: 8px;
 `

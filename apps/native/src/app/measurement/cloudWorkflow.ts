@@ -1,6 +1,7 @@
 /** 一轮采集仅有一条写入链；本地取消不表示服务端取消。 */
 import type { CloudClient, CloudRequestOptions, Rsp } from '@health-cv-app/cloud-client'
 import type { FingertipSnapshot, BloodPressureSnapshot } from '@health-cv-app/acquisition'
+import type { ClientMetadata } from '@health-cv-app/cloud-sync'
 import type { AuthSessionManager } from '../auth/session'
 import type { ContactMethod } from './cloudPlan'
 import { adaptMeasurementResult } from './resultAdapter'
@@ -38,6 +39,8 @@ export interface CloudMeasurementState {
 export interface CloudWorkflowOptions {
   client: CloudClient
   auth: AuthSessionManager
+  /** 首次提交前读取本轮原生配置；不可用时不阻断测量提交。 */
+  collectClientMetadata(): Promise<ClientMetadata | null>
   invalidateMeasurements(generation: number): unknown
   /** 应用以现有Query资源保存详情；测试可注入同等单次读取。 */
   readTask?(taskId: number, generation: number, signal: AbortSignal): Promise<Rsp.Tasks.TaskDetail>
@@ -179,9 +182,18 @@ export function createCloudMeasurementWorkflow(options: CloudWorkflowOptions) {
             if (visible) await query()
             return
           }
+          let clientMetadata: ClientMetadata | null
+          try { clientMetadata = await options.collectClientMetadata() }
+          catch { clientMetadata = null }
+          if (!current(value)) return
+          if (!visible || writesPaused) {
+            publish({ phase: 'error', failure: 'creation', message: '由于未知错误，任务创建失败，请重新检测' })
+            if (visible) await query()
+            return
+          }
           publish({ phase: 'submitting', message: '正在提交云端检测' })
           try {
-            await request(value!, (requestOptions) => options.client.tasks.submit(task.taskId, { measurement: { captureMethod: value!.method === 'chest' ? 'fingertip_chest' : 'fingertip', captureMode: 'active', durationMs: snapshot.elapsedMillis } }, requestOptions))
+            await request(value!, (requestOptions) => options.client.tasks.submit(task.taskId, { measurement: { captureMethod: value!.method === 'chest' ? 'fingertip_chest' : 'fingertip', captureMode: 'active', durationMs: snapshot.elapsedMillis }, clientMetadata }, requestOptions))
           } catch {
             if (!current(value)) return
             publish({ message: '提交回执尚未确认，正在查询已知任务' })

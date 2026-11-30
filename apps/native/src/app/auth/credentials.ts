@@ -1,17 +1,17 @@
-/** 将作用域内的令牌对作为单条记录接入平台安全存储。 */
+/** 仅通过 Expo 公共 API 读取并删除升级前凭据，不再拥有任何写入能力。 */
 
 import type { AuthScope } from './scope';
 import { createCredentialStorageKey } from './scope';
-import type { CredentialPair, CredentialStorage } from './types';
+import type { CredentialPair, LegacyCredentialStorage } from './types';
 
-/** 表示安全存储读写删除失败，不携带底层异常或令牌内容。 */
+/** 表示旧安全存储读取或删除失败，不携带底层异常或令牌内容。 */
 export class CredentialStorageError extends Error {
   /** 失败的安全存储操作。 */
-  readonly operation: 'read' | 'write' | 'delete';
+  readonly operation: 'read' | 'delete';
 
   /** 创建不泄露原生异常的安全存储错误。 */
-  constructor(operation: 'read' | 'write' | 'delete') {
-    super(`安全凭据${operation === 'read' ? '读取' : operation === 'write' ? '写入' : '删除'}失败`);
+  constructor(operation: 'read' | 'delete') {
+    super(`安全凭据${operation === 'read' ? '读取' : '删除'}失败`);
     this.name = 'CredentialStorageError';
     this.operation = operation;
   }
@@ -21,17 +21,15 @@ export class CredentialStorageError extends Error {
 export interface SecureStorePort {
   /** 读取一个安全存储条目。 */
   getItemAsync(key: string): Promise<string | null>;
-  /** 写入一个安全存储条目。 */
-  setItemAsync(key: string, value: string): Promise<void>;
   /** 删除一个安全存储条目。 */
   deleteItemAsync(key: string): Promise<void>;
 }
 
-/** 构造按服务地址和渠道隔离、无普通存储回退的令牌对适配器。 */
-export function createSecureCredentialStore(
+/** 只用于首次受控交接，不作为原生会话失败时的回退源。 */
+export function createLegacyCredentialStore(
   scope: AuthScope,
   secureStore: SecureStorePort,
-): CredentialStorage {
+): LegacyCredentialStorage {
   const key = createCredentialStorageKey(scope);
 
   return {
@@ -69,13 +67,6 @@ export function createSecureCredentialStore(
       }
 
       throw new CredentialStorageError('read');
-    },
-    async write(tokens) {
-      try {
-        await secureStore.setItemAsync(key, JSON.stringify(tokens));
-      } catch {
-        throw new CredentialStorageError('write');
-      }
     },
     async delete() {
       try {

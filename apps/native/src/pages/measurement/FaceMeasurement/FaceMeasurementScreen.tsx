@@ -21,6 +21,7 @@ import { faceMeasurementMessages, localizeFaceMeasurementError } from './message
 import { useFaceMeasurement } from './useFaceMeasurement'
 import { formatFaceMeasurementElapsed } from './faceMeasurementTime'
 import { CameraFrame, Footer, Header, Panel, Placeholder, PreviewLabel, Readout, Screen, Viewfinder, WavePanel } from './styles'
+import { presentRPPGCompletion } from '@/app/rppg/rppgPresentation'
 
 /** 面部产品页在用户开始前不创建 runtime、不挂载预览、不申请权限。 */
 export function FaceMeasurementScreen() {
@@ -58,10 +59,13 @@ export function FaceMeasurementScreen() {
   const error = localError ?? (snapshot.phase === 'closed' ? null : snapshot.error?.code ?? null)
   const failed = error != null || snapshot.phase === 'failed'
   const average = summary.validWindowCount > 0 ? summary.validHeartRateSum / summary.validWindowCount : null
+  const normalCompletion = complete && (snapshot.termination === 'target_duration' || snapshot.termination === 'observation_timeout')
+  const cloud = normalCompletion ? presentRPPGCompletion(measurement.syncView, measurement.syncReadFailed) : null
+  const displayedHeartRate = cloud ? cloud.hr : average
   const ended = complete || snapshot.phase === 'failed'
   const running = !ended && (active || finishing || (!failed && (busy || snapshot.phase === 'opening' || snapshot.phase === 'preview')))
-  const status = running ? messages.measuring : ended ? messages.ended : messages.ready
-  const statusHint = running
+  const status = cloud ? messages[cloud.status] : running ? messages.measuring : ended ? messages.ended : messages.ready
+  const statusHint = cloud ? messages[cloud.hint] : running
     ? average == null ? messages.accumulating : messages.stable
     : ended ? messages.endedHint : messages.tapStart
   const cameraHint = running || ended ? messages.keepStill : messages.readyHint
@@ -153,10 +157,10 @@ export function FaceMeasurementScreen() {
             <View style={{ alignItems: 'center', width: expandedText ? Math.min(width - panelPadding * 2, 118 * fontScale) : width < 360 ? 106 : 118 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Svg width={18} height={18} viewBox="0 0 24 24" fill={theme.colors.accent.rose} accessible={false}><Path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" /></Svg>
-                <AppText style={[labelStyle, { color: theme.colors.accent.rose }]}>{messages.average}</AppText>
+                <AppText style={[labelStyle, { color: theme.colors.accent.rose }]}>{normalCompletion ? messages.finalHeartRate : messages.average}</AppText>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', flexWrap: expandedText ? 'wrap' : 'nowrap', gap: 6 }}>
-                <AppText style={{ width: (width < 360 ? 62 : 76) * fontScale, textAlign: 'right', fontSize: width < 360 ? 28 : width < 389 ? 36 : 40, lineHeight: (width < 360 ? 40 : 52) * fontScale, fontWeight: '600', letterSpacing: -2, fontVariant: ['tabular-nums'], color: theme.colors.accent.rose }}>{average == null ? '--' : Math.round(average)}</AppText>
+                <AppText style={{ width: (width < 360 ? 62 : 76) * fontScale, textAlign: 'right', fontSize: width < 360 ? 28 : width < 389 ? 36 : 40, lineHeight: (width < 360 ? 40 : 52) * fontScale, fontWeight: '600', letterSpacing: -2, fontVariant: ['tabular-nums'], color: theme.colors.accent.rose }}>{displayedHeartRate == null ? '--' : Math.trunc(displayedHeartRate)}</AppText>
                 <AppText tone="secondary" style={mutedStyle}>{messages.unit}</AppText>
               </View>
             </View>
@@ -186,6 +190,7 @@ export function FaceMeasurementScreen() {
           </WavePanel>
           <Footer style={compact ? { marginTop: 8 } : undefined}>
             <ActionButton label={actionLabel} loading={busy} disabled={busy} onPress={active ? measurement.stop : measurement.start} />
+            {cloud?.canRefresh && <ActionButton label={messages.refreshResult} secondary onPress={() => { void measurement.refreshResults() }} />}
           </Footer>
         </Panel>
       </ScrollView>

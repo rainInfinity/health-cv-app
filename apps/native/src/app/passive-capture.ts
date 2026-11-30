@@ -1,10 +1,11 @@
-/** 组装独立于认证和云端配置的被动采集客户端与页面状态。 */
+/** 组装独立本地模式和显式产品归属的被动采集客户端与真实页面状态。 */
 
 import { atom, computed, type ReadableAtom } from 'nanostores'
 import { createPassiveCaptureClient } from '@health-cv-app/acquisition'
 import type { PassiveCaptureConfig, PassiveCaptureSnapshot } from '@health-cv-app/acquisition'
 import { Linking } from 'react-native'
 import { updateActivities } from '@/app/updates/activity'
+import type { RPPGProductContext } from '@health-cv-app/acquisition'
 
 /** 应用进程唯一的被动采集 Nitro 控制对象。 */
 export const passiveCaptureClient = createPassiveCaptureClient()
@@ -110,6 +111,7 @@ async function runPassiveCaptureCommand(command: () => Promise<void>, blocksRelo
 /** 知情确认后才授权并启用；取消或仅打开设置绝不执行 enable。 */
 export function enablePassiveCapture(
   showBackgroundActivity: (decide: (decision: 'enable' | 'settings' | 'cancel') => void) => void,
+  prepare?: () => Promise<{ context: RPPGProductContext; isCurrent(): boolean }>,
 ): void {
   if (passiveCaptureBusy.get()) return
   let releaseActivity: () => void
@@ -124,7 +126,12 @@ export function enablePassiveCapture(
     // 说明本身持有共享锁，用户选择后将锁交接给同一命令入口。
     commandBusyAtom.set(false)
     releaseActivity()
-    if (decision === 'enable') void runPassiveCaptureCommand(() => passiveCaptureClient.enable())
+    if (decision === 'enable') void runPassiveCaptureCommand(async () => {
+      const prepared = await prepare?.()
+      if (prepared && !prepared.isCurrent()) throw { code: 'SESSION_CHANGED' }
+      await passiveCaptureClient.setProductContext(prepared?.context)
+      await passiveCaptureClient.enable()
+    })
     else if (decision === 'settings') void openPassiveCaptureSettings()
   })
 }

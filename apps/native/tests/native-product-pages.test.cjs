@@ -52,3 +52,15 @@ test('认证未确认时即使旧响应仍在也清空所有健康数据与时�
   }
 });
 
+
+test('有效面部健康记录无质量评分仍展示真实心率和提交时间', () => {
+  const heartRate = {
+    ...record('heartRate', 'hr', 80.375, '2026-11-28 08:30:00'),
+    captureMethod: 'face', captureMode: 'passive', quality: null,
+    algorithmKey: 'rppg.passive.offline.hr.v1',
+  };
+  const view = selectHealthPresentation(authenticated, { ...latest, heartRate });
+  assert.equal(view.heartRate, 80.375);
+  assert.equal(view.records.heartRate.submittedAt, '2026-11-28 08:30:00');
+  assert.equal(view.records.heartRate.quality, null);
+});

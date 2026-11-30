@@ -4,24 +4,25 @@ import type { AuthSessionManager } from '../auth/session'
 import type { QueryClient } from '@tanstack/react-query'
 import type { AppQueries } from '../query/resources'
 import { findCloudMeasurementPlan } from './cloudPlan'
-import type { ContactMethod } from './cloudPlan'
+import type { ProductMeasurementMethod } from './cloudPlan'
 import type { CloudWorkflowOptions } from './cloudWorkflow'
 
-export function createMeasurementServices(client: CloudClient, auth: AuthSessionManager, queries: AppQueries, queryClient: QueryClient) {
-  const plans = new Map<ContactMethod, { generation: number; model: Rsp.Models.AvailableModel }>()
+/** 将产品目录门控与原有接触式写链组装到当前认证代次。 */
+export function createMeasurementServices(client: CloudClient, auth: AuthSessionManager, queries: AppQueries, queryClient: QueryClient, collectClientMetadata: CloudWorkflowOptions['collectClientMetadata']) {
+  const plans = new Map<ProductMeasurementMethod, { generation: number; model: Rsp.Models.AvailableModel }>()
   return {
-    async prepare(method: ContactMethod, signal?: AbortSignal) {
+    async prepare(method: ProductMeasurementMethod, signal?: AbortSignal) {
       const generation = auth.getSessionGeneration()
       const model = await findCloudMeasurementPlan(client, auth, method, generation, signal)
       if (!auth.isAuthenticatedAt(generation)) throw new Error('session-changed')
       plans.set(method, { generation, model })
     },
-    getPlan(method: ContactMethod, generation: number) {
+    getPlan(method: ProductMeasurementMethod, generation: number) {
       const selected = plans.get(method)
       return selected?.generation === generation && auth.isAuthenticatedAt(generation) ? selected.model : null
     },
     workflowOptions: {
-      client, auth,
+      client, auth, collectClientMetadata,
       invalidateMeasurements: (generation: number) => queries.invalidateMeasurements(generation),
       async readTask(taskId: number, generation: number, signal: AbortSignal) {
         if (!auth.isAuthenticatedAt(generation)) throw new Error('session-changed')
@@ -43,7 +44,7 @@ export function createMeasurementServices(client: CloudClient, auth: AuthSession
   }
 }
 export interface MeasurementServices {
-  prepare(method: ContactMethod, signal?: AbortSignal): Promise<void>
-  getPlan(method: ContactMethod, generation: number): Rsp.Models.AvailableModel | null
+  prepare(method: ProductMeasurementMethod, signal?: AbortSignal): Promise<void>
+  getPlan(method: ProductMeasurementMethod, generation: number): Rsp.Models.AvailableModel | null
   workflowOptions: Omit<CloudWorkflowOptions, 'onChange'>
 }

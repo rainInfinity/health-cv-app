@@ -4,12 +4,17 @@ import type { AuthSessionManager } from '../auth/session'
 import type { MeasurementMethod } from '../navigation/types'
 
 export type ContactMethod = Exclude<MeasurementMethod, 'face'>
+/** 产品门控场景；无扰只用于显式启用，不属于检测页面路由。 */
+export type ProductMeasurementMethod = MeasurementMethod | 'passive'
 export const CLOUD_PLANS = {
+  face: { modelCode: 'rppg.active.offline.hr', inputs: ['session', 'pulse', 'hr', 'beat'] },
+  passive: { modelCode: 'rppg.passive.offline.hr', inputs: ['session', 'pulse', 'hr', 'beat'] },
   fingertip: { modelCode: 'ppg.active.offline.all', inputs: ['ppg'] },
   chest: { modelCode: 'ppg_acc.active.offline.all', inputs: ['ppg', 'acc'] },
 } as const
 
-export async function findCloudMeasurementPlan(client: CloudClient, auth: AuthSessionManager, method: ContactMethod, generation: number, signal?: AbortSignal): Promise<Rsp.Models.AvailableModel> {
+/** 分页精确核对来源编码、非示例标识及必需输入，不固定目录主键或版本。 */
+export async function findCloudMeasurementPlan(client: CloudClient, auth: AuthSessionManager, method: ProductMeasurementMethod, generation: number, signal?: AbortSignal): Promise<Rsp.Models.AvailableModel> {
   const plan = CLOUD_PLANS[method]
   let offset = 0
   for (;;) {

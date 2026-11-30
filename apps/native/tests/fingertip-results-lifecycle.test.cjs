@@ -31,7 +31,7 @@ function cloudDependencies(overrides = {}) {
     ...overrides,
   } }
   return {
-    options: { client, auth, invalidateMeasurements() {}, setTimeout() { return 1 }, clearTimeout() {} }, calls,
+    options: { client, auth, collectClientMetadata: async () => null, invalidateMeasurements() {}, setTimeout() { return 1 }, clearTimeout() {} }, calls,
     changeIdentity() { generation++; for (const listener of [...listeners]) listener() },
     setTaskStatus(value) { taskStatus = value },
   }

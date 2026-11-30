@@ -10,6 +10,7 @@ import { lightTheme } from '@/shared/theme/theme'
 import { appServices } from '@/app/bootstrap'
 import type { AppServices } from '@/app/bootstrap'
 import { installAppLifecycle } from '@/app/lifecycle/appLifecycle'
+import { connectRPPGSyncResults } from '@/app/rppg/syncRuntime'
 
 /** 描述根 Providers 的 React 子树。 */
 export interface AppProvidersProps {
@@ -22,6 +23,7 @@ const AppServicesContext = createContext<AppServices | null>(appServices)
 /** 在进程级服务实例上提供全局 React 上下文，不创建第二套缓存或认证状态。 */
 export function AppProviders({ children }: AppProvidersProps) {
   useEffect(() => installAppLifecycle(), [])
+  useEffect(() => connectRPPGSyncResults(), [])
   const content = appServices ? (
     <QueryClientProvider client={appServices.queryClient}>{children}</QueryClientProvider>
   ) : children

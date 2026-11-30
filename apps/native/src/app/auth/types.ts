@@ -1,6 +1,6 @@
 /** 定义认证会话、安全凭据与公开状态的数据契约。 */
 
-/** 一个会话中必须整体保存和轮换的令牌对。 */
+/** 升级前安全记录的完整令牌对，仅用于一次受控交接。 */
 export interface CredentialPair {
   /** 当前会话访问受保护接口的令牌。 */
   accessToken: string;
@@ -30,21 +30,12 @@ export type AuthState =
   | ({ status: 'authenticated' } & AuthIdentity)
   | { status: 'unavailable'; reason: AuthUnavailableReason };
 
-/** 单个作用域令牌对的安全存储边界。 */
-export interface CredentialStorage {
-  /** 读取当前服务与渠道的令牌对；没有记录时返回 null。 */
+/** 升级前凭据只允许前台经 Expo 公共 API 读取和清理。 */
+export interface LegacyCredentialStorage {
   read(): Promise<CredentialPair | null>;
-  /** 原子替换当前作用域的令牌对记录。 */
-  write(tokens: CredentialPair): Promise<void>;
-  /** 删除当前作用域的令牌对记录。 */
   delete(): Promise<void>;
 }
 
-/** 为云客户端同步提供当前 Access Token 的私有引用。 */
-export interface AccessTokenSource {
-  /** 当前 Access Token；没有可用会话时为 null。 */
-  current: string | null;
-}
 
 /** 认证命令可返回的远端撤销与本地凭据删除事实。 */
 export interface LogoutResult {
@@ -52,4 +43,6 @@ export interface LogoutResult {
   remoteRevocation: 'confirmed' | 'unconfirmed' | 'not-attempted';
   /** 本地安全存储删除是否成功。 */
   credentialDeletion: 'succeeded' | 'failed';
+  /** 无扰相机和文件关闭屏障是否真实完成。 */
+  acquisitionClosure: 'succeeded' | 'failed';
 }

@@ -148,3 +148,18 @@ test('自动检查失败不弹窗；未经过明确准入不能绕过SDK重载�
   assert.equal(h.coordinator.beforeReload(), false)
   h.coordinator.dispose()
 })
+
+test('无JS业务订阅的原生写链仍拒绝重载，暂停无在途后只恢复点击资格', async () => {
+  const h = harness()
+  try {
+    await h.coordinator.check(); await h.coordinator.download()
+    h.busy('RPPG_SYNC_BUSY')
+    await h.coordinator.restart()
+    assert.equal(h.calls.includes('prepare'), false)
+    assert.equal(h.calls.includes('apply'), false)
+    h.busy(null)
+    assert.equal(h.calls.includes('apply'), false)
+    await h.coordinator.restart()
+    assert.deepEqual(h.calls.slice(-2), ['prepare', 'apply'])
+  } finally { h.coordinator.dispose() }
+})

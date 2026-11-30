@@ -70,6 +70,8 @@ function busyMessage(reason: string | null): string | null {
   if (reason === 'MEASUREMENT_ROUND') return '本次检测、上传或结果等待尚未结束，请结束后再重启。'
   if (reason === 'CAPTURE_PREPARING') return '正在授权或准备检测，请完成后再重启。'
   if (reason === 'PASSIVE_COMMAND') return '正在处理无扰检测，请完成后再重启。'
+  if (reason === 'RPPG_SYNC_BUSY') return '正在同步检测数据或确认账号，请完成后再重启。'
+  if (reason === 'RPPG_RESULT_OBSERVATION') return '正在获取本次检测结果，请结束观察后再重启。'
   return '检测或采集资源尚未释放，请结束后再重启。'
 }
 

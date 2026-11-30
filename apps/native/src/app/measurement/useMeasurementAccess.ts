@@ -3,12 +3,13 @@ import { useCallback, useRef } from 'react'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { appServices } from '../bootstrap'
-import type { MeasurementMethod, RootStackParamList } from '../navigation/types'
+import type { RootStackParamList } from '../navigation/types'
+import type { ProductMeasurementMethod } from './cloudPlan'
 import { useFeedback } from '@/shared/components/FeedbackHost'
 import { updateActivities } from '@/app/updates/activity'
 
 /** 核对当前登录与统一模型，不添加独立的上传用途确认。 */
-export function useMeasurementAccess(): (method: MeasurementMethod) => Promise<boolean> {
+export function useMeasurementAccess(): (method: ProductMeasurementMethod) => Promise<boolean> {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
   const { showToast } = useFeedback()
   const focused = useRef(false)
@@ -18,8 +19,7 @@ export function useMeasurementAccess(): (method: MeasurementMethod) => Promise<b
     focused.current = true
     return () => { focused.current = false; cancel.current?.(); cancel.current = null }
   }, []))
-  return useCallback((method: MeasurementMethod) => {
-    if (method === 'face') return Promise.resolve(true)
+  return useCallback((method: ProductMeasurementMethod) => {
     if (pending.current) return pending.current
     let releaseActivity: (() => void) | undefined
     const operation = (async () => {

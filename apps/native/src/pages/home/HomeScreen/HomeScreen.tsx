@@ -174,7 +174,7 @@ export function HomeScreen() {
                 <AppText variant="label" style={{ flex: indicator.key === 'heartRate' ? 0 : 1, minWidth: 0 }}>
                   {indicator.label}
                 </AppText>
-                {indicator.key === 'heartRate' && indicator.value != null && presentation.records.heartRate?.captureMode === 'active' && (
+                {indicator.key === 'heartRate' && indicator.value != null && presentation.records.heartRate != null && (
                   <AppText
                     variant="caption"
                     style={{
@@ -186,7 +186,7 @@ export function HomeScreen() {
                       lineHeight: 16,
                     }}
                   >
-                    {messages.activeSource}
+                    {presentation.records.heartRate.captureMode === 'passive' ? messages.passiveSource : messages.activeSource}
                   </AppText>
                 )}
                 <ChevronRight size={16} color={theme.colors.text.secondary} style={{ marginLeft: 'auto' }} />

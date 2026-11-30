@@ -27,3 +27,9 @@ test('远端未确认或未尝试均不得报告成功', () => {
     }), 'logoutRemoteUnconfirmed');
   }
 });
+
+test('采集关闭失败不得误报退出时资源已释放', () => {
+  assert.equal(classifySignOutResult({
+    credentialDeletion: 'succeeded', remoteRevocation: 'confirmed', acquisitionClosure: 'failed',
+  }), 'logoutAcquisitionFailed');
+});

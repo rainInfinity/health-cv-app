@@ -1,78 +1,42 @@
-// 验证平台安全存储的单记录原子性和作用域隔离。
-
+// 旧 SecureStore 适配器只有读取和删除能力，永不写入新令牌。
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const { CredentialStorageError, createLegacyCredentialStore } =
+  require('../node_modules/.cache/native-test/app/auth/credentials.js');
+const { createAuthScope, createCredentialStorageKey } =
+  require('../node_modules/.cache/native-test/app/auth/scope.js');
 
-const {
-  CredentialStorageError,
-  createSecureCredentialStore,
-} = require('../node_modules/.cache/native-test/app/auth/credentials.js');
-const {
-  createAuthScope,
-  createCredentialStorageKey,
-} = require('../node_modules/.cache/native-test/app/auth/scope.js');
-const { tokens } = require('./helpers.cjs');
-
-test('凭据按服务和渠道分区，并以单条 JSON 记录整体轮换', async () => {
-  const entries = new Map();
+test('旧凭据按服务和渠道分区且不暴露可写入口', async () => {
+  const scope = createAuthScope('https://service.example/', 'android-cn');
+  const pair = { accessToken: 'legacy-access', refreshToken: 'legacy-refresh' };
+  const entries = new Map([[createCredentialStorageKey(scope), JSON.stringify(pair)]]);
   const port = {
-    async getItemAsync(key) {
-      return entries.get(key) ?? null;
-    },
-    async setItemAsync(key, value) {
-      entries.set(key, value);
-    },
-    async deleteItemAsync(key) {
-      entries.delete(key);
-    },
+    async getItemAsync(key) { return entries.get(key) ?? null; },
+    async deleteItemAsync(key) { entries.delete(key); },
   };
-  const firstScope = createAuthScope('https://service.example/', 'android-cn');
-  const otherChannel = createAuthScope('https://service.example', 'ios-cn');
-  const otherService = createAuthScope('https://other.example', 'android-cn');
-  const firstStore = createSecureCredentialStore(firstScope, port);
-  const channelStore = createSecureCredentialStore(otherChannel, port);
-  const serviceStore = createSecureCredentialStore(otherService, port);
-
-  await firstStore.write(tokens('access-one', 'refresh-one'));
-  assert.equal(entries.size, 1);
-  assert.deepEqual(await firstStore.read(), tokens('access-one', 'refresh-one'));
-  assert.equal(await channelStore.read(), null);
-  assert.equal(await serviceStore.read(), null);
-  assert.notEqual(createCredentialStorageKey(firstScope), createCredentialStorageKey(otherChannel));
-  assert.notEqual(createCredentialStorageKey(firstScope), createCredentialStorageKey(otherService));
-
-  await firstStore.write(tokens('access-two', 'refresh-two'));
-  assert.equal(entries.size, 1);
-  assert.deepEqual(await firstStore.read(), tokens('access-two', 'refresh-two'));
-  await firstStore.delete();
-  assert.equal(await firstStore.read(), null);
+  const legacy = createLegacyCredentialStore(scope, port);
+  assert.equal('write' in legacy, false);
+  assert.deepEqual(await legacy.read(), pair);
+  assert.equal(await createLegacyCredentialStore(createAuthScope('https://other.example', 'android-cn'), port).read(), null);
+  assert.equal(await createLegacyCredentialStore(createAuthScope('https://service.example', 'other'), port).read(), null);
+  await legacy.delete();
+  assert.equal(entries.size, 0);
 });
 
-test('安全存储失败和损坏记录明确失败且不返回底层内容', async () => {
+test('损坏或读取失败不被解释成没有旧凭据，错误不泄露底层内容', async () => {
   const scope = createAuthScope('https://service.example', 'android-cn');
-  const storageFailure = createSecureCredentialStore(scope, {
-    async getItemAsync() {
-      throw new Error('secret-native-error');
-    },
-    async setItemAsync() {
-      throw new Error('secret-native-error');
-    },
-    async deleteItemAsync() {
-      throw new Error('secret-native-error');
-    },
+  for (const getItemAsync of [
+    async () => { throw new Error('private-native-details'); },
+    async () => '{broken',
+    async () => JSON.stringify({ accessToken: 'only-one' }),
+  ]) {
+    const legacy = createLegacyCredentialStore(scope, { getItemAsync, async deleteItemAsync() {} });
+    await assert.rejects(legacy.read(), (error) =>
+      error instanceof CredentialStorageError && !error.message.includes('private-native-details'));
+  }
+  const legacy = createLegacyCredentialStore(scope, {
+    async getItemAsync() { return null; },
+    async deleteItemAsync() { throw new Error('private-native-details'); },
   });
-  await assert.rejects(storageFailure.read(), (error) =>
-    error instanceof CredentialStorageError && !error.message.includes('secret-native-error'),
-  );
-  await assert.rejects(storageFailure.write(tokens()), CredentialStorageError);
-  await assert.rejects(storageFailure.delete(), CredentialStorageError);
-
-  const malformed = createSecureCredentialStore(scope, {
-    async getItemAsync() {
-      return JSON.stringify({ accessToken: 'only-one-token' });
-    },
-    async setItemAsync() {},
-    async deleteItemAsync() {},
-  });
-  await assert.rejects(malformed.read(), (error) => error instanceof CredentialStorageError);
+  await assert.rejects(legacy.delete(), CredentialStorageError);
 });

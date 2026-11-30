@@ -186,3 +186,18 @@ test('游客、恢复中和不可确认立即清空已打开记录，不重置�
   assert.equal(adjacentHistoryMetric('bloodPressure', 1), 'heartRate');
   assert.equal(adjacentHistoryMetric('diabetesRisk', 1), null);
 });
+
+test('面部主动与无扰空质量心率按submittedAt归档，与接触来源合并统计', () => {
+  const items = [
+    record(31, '2026-11-22 23:59:59', [], { metric: 'heartRate', captureMethod: 'face', captureMode: 'active', quality: null, readings: [{ code: 'hr', value: 70.125, unit: 'beats_per_minute' }], algorithmKey: 'rppg.active.offline.hr.v1' }),
+    record(32, '2026-11-23 00:00:00', [], { metric: 'heartRate', captureMethod: 'face', captureMode: 'passive', quality: null, readings: [{ code: 'hr', value: 80.375, unit: 'beats_per_minute' }], algorithmKey: 'rppg.passive.offline.hr.v1' }),
+    record(33, '2026-11-23 08:00:00', [], { metric: 'heartRate', captureMethod: 'fingertip', readings: [{ code: 'hr', value: 90.75, unit: 'beats_per_minute' }] }),
+  ];
+  const selected = { ...filter(), metric: 'heartRate' };
+  const view = selectHistoryView(authenticated, selected, interval(items));
+  assert.deepEqual(view.records.map((item) => item.taskId), [31, 32, 33]);
+  assert.equal(view.statistics[0].average, (70.125 + 80.375 + 90.75) / 3);
+  const today = selectHistoryView(authenticated, { ...selected, from: '2026-11-23', to: '2026-11-23' }, interval(items));
+  assert.deepEqual(today.records.map((item) => item.taskId), [32, 33]);
+  assert.equal(today.records[0].quality, null);
+});
