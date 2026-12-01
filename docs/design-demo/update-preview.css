@@ -1,9 +1,9 @@
-/* 热更新独立布局复用现有弹层宿主和品牌令牌，状态反馈及操作留在滚动区外。 */
+/* 统一强制更新弹窗布局复用现有弹层宿主和品牌令牌，状态反馈及操作留在滚动区外。 */
 #sheet-overlay:has(#sheet[data-layout="update"]) { padding: 32px 24px; grid-template-rows: minmax(0, 1fr); }
 #sheet[data-layout="update"] {
   display: flex;
   flex-direction: column;
-  padding: 28px 24px 16px;
+  padding: 28px 24px 20px;
   overflow: hidden;
   background: radial-gradient(ellipse 240px 160px at 50% 0%, color-mix(in srgb, var(--mint) 16%, transparent), transparent), var(--surface);
 }
@@ -20,6 +20,8 @@
 .update-version { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .update-version > span { color: var(--secondary); font-size: var(--font-caption); line-height: var(--line-caption); }
 .update-version strong { font-size: 24px; line-height: 32px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.update-fallback-guide { padding: 14px 16px; border-radius: 14px; background: var(--brand-subtle); color: var(--secondary); }
+#sheet-content .update-fallback-guide p { margin: 0; text-align: center; font-size: var(--font-label); line-height: 22px; }
 .update-release-notes { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
 .update-release-notes h3 { margin: 0 0 12px; font-size: var(--font-label); line-height: var(--line-label); font-weight: 600; }
 .update-release-notes ul { display: grid; gap: 8px; margin: 0; padding-left: 18px; color: var(--secondary); }
@@ -42,5 +44,6 @@
 .update-notice.is-error { background: color-mix(in srgb, var(--feedback-error) 7%, var(--surface)); }
 .update-notice.is-error strong { color: var(--feedback-error); }
 .update-actions { display: flex; flex-direction: column; margin-top: 24px; gap: 4px; }
+.update-actions[hidden] { display: none; }
 #sheet-content .update-actions .cta, #sheet-content .update-actions .sheet-secondary { margin-top: 0; min-height: 48px; flex: none; }
 .update-secondary { width: 100%; min-height: 44px; padding: 8px; border: 0; background: transparent; color: var(--secondary); font-size: var(--font-label); line-height: var(--line-label); border-radius: var(--radius-pill); }
