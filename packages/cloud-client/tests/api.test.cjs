@@ -1007,3 +1007,423 @@ test('请求局部凭据不被并发全局来源替换，认证接口不附带Ac
   assert.deepEqual(requests.filter((r) => r.url.endsWith('/users/me')).map((r) => r.token).sort(), ['Bearer leased-first', 'Bearer leased-second']);
   assert.equal(requests.find((r) => r.url.endsWith('/login')).token, undefined);
 });
+
+test('意见反馈提交仅发送白名单字段并将空白可选字段归一为 null', async (t) => {
+  const requests = [];
+  const created = {
+    feedbackId: 108,
+    category: 'suggestion',
+    content: '希望增加检测语音开关',
+    contact: null,
+    appVersion: '1.0.3',
+    channel: 'android-cn',
+    createdAt: '2026-11-30 12:34:56',
+    reply: null,
+  };
+  const { server, baseUrl } = await startServer(async (request, response) => {
+    requests.push({
+      method: request.method,
+      url: request.url,
+      authorization: request.headers.authorization,
+      body: await readRequestBody(request),
+    });
+    sendJson(response, 201, {
+      code: 'OK',
+      message: '成功',
+      data: created,
+      requestId: 'fb-create-req-1',
+    });
+  });
+  t.after(() => closeServer(server));
+
+  const client = createCloudClient({
+    baseUrl,
+    channel: 'android-cn',
+    getAccessToken: () => 'feedback-access-token',
+  });
+  const payload = {
+    category: 'suggestion',
+    content: '  希望增加检测语音开关  ',
+    contact: '   ',
+    appVersion: ' 1.0.3 ',
+    userId: 999,
+    reply: { content: 'forged' },
+  };
+  const result = await client.feedbacks.create(payload);
+
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].method, 'POST');
+  assert.equal(requests[0].url, '/api/v1/android-cn/feedbacks');
+  assert.equal(requests[0].authorization, 'Bearer feedback-access-token');
+  assert.deepEqual(JSON.parse(requests[0].body), {
+    category: 'suggestion',
+    content: '希望增加检测语音开关',
+    contact: null,
+    appVersion: '1.0.3',
+  });
+  assert.deepEqual(result, created);
+});
+
+test('意见反馈分页保留 reply 为 null、单条官方回复及原始北京时间字符串', async (t) => {
+  const requests = [];
+  const pageData = {
+    items: [
+      {
+        feedbackId: 109,
+        category: 'problem',
+        content: '弱光环境下提示偏慢',
+        contact: 'member@example.com',
+        appVersion: '1.0.3',
+        channel: 'android-cn',
+        createdAt: '2026-11-30 09:15:00',
+        reply: null,
+      },
+      {
+        feedbackId: 108,
+        category: 'suggestion',
+        content: '希望支持关闭语音提示',
+        contact: null,
+        appVersion: '1.0.2',
+        channel: 'android-cn',
+        createdAt: '2026-11-28 20:42:10',
+        reply: {
+          content: '感谢建议，我们已记录并在后续版本评估。',
+          repliedAt: '2026-11-29 10:18:05',
+        },
+      },
+    ],
+    total: 12,
+    offset: 10,
+    limit: 10,
+  };
+  const { server, baseUrl } = await startServer((request, response) => {
+    request.resume();
+    requests.push({
+      method: request.method,
+      url: request.url,
+      authorization: request.headers.authorization,
+    });
+    sendJson(response, 200, {
+      code: 'OK',
+      message: '成功',
+      data: pageData,
+      requestId: 'fb-list-req-1',
+    });
+  });
+  t.after(() => closeServer(server));
+
+  const client = createCloudClient({
+    baseUrl,
+    channel: 'android-cn',
+    getAccessToken: () => 'feedback-access-token',
+  });
+  const page = await client.feedbacks.list({ offset: 10, limit: 10 });
+
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].method, 'GET');
+  assert.equal(requests[0].url, '/api/v1/android-cn/feedbacks?offset=10&limit=10');
+  assert.equal(requests[0].authorization, 'Bearer feedback-access-token');
+  assert.deepEqual(page, pageData);
+  assert.equal(page.items[0].reply, null);
+  assert.equal(page.items[1].reply.repliedAt, '2026-11-29 10:18:05');
+});
+
+test('意见反馈接口失败返回安全结构化错误且不泄露正文或联系方式', async (t) => {
+  const { server, baseUrl } = await startServer(async (request, response) => {
+    await readRequestBody(request);
+    sendJson(response, 422, {
+      code: 'INVALID_INPUT',
+      message: '输入参数无效',
+      data: null,
+      requestId: 'fb-err-req-1',
+    });
+  });
+  t.after(() => closeServer(server));
+
+  const client = createCloudClient({
+    baseUrl,
+    channel: 'android-cn',
+    getAccessToken: () => 'secret-feedback-token',
+  });
+  const sensitiveContent = '私密反馈正文-SECRET-BODY';
+  const sensitiveContact = 'private-user@example.com';
+
+  await assert.rejects(
+    client.feedbacks.create({
+      category: 'other',
+      content: sensitiveContent,
+      contact: sensitiveContact,
+      appVersion: '1.0.3',
+    }),
+    (error) => {
+      assert.ok(error instanceof CloudClientError);
+      assert.equal(error.kind, 'api');
+      assert.equal(error.status, 422);
+      assert.equal(error.code, 'INVALID_INPUT');
+      assert.equal(error.requestId, 'fb-err-req-1');
+      assert.equal('config' in error, false);
+      assert.equal('response' in error, false);
+      const serialized = JSON.stringify(error) + String(error.message) + String(error.stack);
+      assert.equal(serialized.includes(sensitiveContent), false);
+      assert.equal(serialized.includes(sensitiveContact), false);
+      assert.equal(serialized.includes('secret-feedback-token'), false);
+      return true;
+    },
+  );
+});
+
+test('改名与改密仅发送白名单字段且携带 Access 鉴权，getMe 保留 avatarUrl', async (t) => {
+  const requests = [];
+  const { server, baseUrl } = await startServer(async (request, response) => {
+    const body = await readRequestBody(request);
+    requests.push({
+      method: request.method,
+      url: request.url,
+      authorization: request.headers.authorization,
+      body,
+    });
+    if (request.url.endsWith('/users/me/username')) {
+      sendJson(response, 200, {
+        code: 'OK',
+        message: '成功',
+        data: { userId: 7, username: 'renamed-user' },
+        requestId: 'rename-req-1',
+      });
+      return;
+    }
+    if (request.url.endsWith('/users/me/password')) {
+      sendJson(response, 200, {
+        code: 'OK',
+        message: '成功',
+        data: null,
+        requestId: 'pwd-req-1',
+      });
+      return;
+    }
+    sendJson(response, 200, {
+      code: 'OK',
+      message: '成功',
+      data: { userId: 7, username: 'renamed-user', avatarUrl: '/api/v1/android-cn/users/me/avatar' },
+      requestId: 'me-req-1',
+    });
+  });
+  t.after(() => closeServer(server));
+
+  const client = createCloudClient({
+    baseUrl,
+    channel: 'android-cn',
+    getAccessToken: () => 'account-access-token',
+  });
+
+  const renamed = await client.users.changeUsername({
+    currentPassword: 'old-password-123',
+    username: 'renamed-user',
+    userId: 999,
+  });
+  const passwordResult = await client.users.changePassword({
+    currentPassword: 'old-password-123',
+    newPassword: 'new-password-456',
+    extra: 'ignored',
+  });
+  const me = await client.users.getMe();
+
+  assert.deepEqual(renamed, { userId: 7, username: 'renamed-user' });
+  assert.equal(passwordResult, null);
+  assert.deepEqual(me, {
+    userId: 7,
+    username: 'renamed-user',
+    avatarUrl: '/api/v1/android-cn/users/me/avatar',
+  });
+
+  assert.equal(requests[0].method, 'PATCH');
+  assert.equal(requests[0].url, '/api/v1/android-cn/users/me/username');
+  assert.equal(requests[0].authorization, 'Bearer account-access-token');
+  assert.deepEqual(JSON.parse(requests[0].body), {
+    currentPassword: 'old-password-123',
+    username: 'renamed-user',
+  });
+
+  assert.equal(requests[1].method, 'POST');
+  assert.equal(requests[1].url, '/api/v1/android-cn/users/me/password');
+  assert.equal(requests[1].authorization, 'Bearer account-access-token');
+  assert.deepEqual(JSON.parse(requests[1].body), {
+    currentPassword: 'old-password-123',
+    newPassword: 'new-password-456',
+  });
+});
+
+test('改名与改密失败保留状态码、业务码与等待提示且绝不泄露密码', async (t) => {
+  const responses = [
+    { status: 401, code: 'INVALID_CREDENTIALS', message: '当前密码错误', requestId: 'err-401' },
+    { status: 409, code: 'USERNAME_EXISTS', message: '用户名已存在', requestId: 'err-409' },
+    { status: 422, code: 'INVALID_INPUT', message: '参数无效', requestId: 'err-422' },
+    { status: 429, code: 'RATE_LIMITED', message: '操作过于频繁', requestId: 'err-429', retryAfter: '180' },
+  ];
+  let index = 0;
+  const { server, baseUrl } = await startServer(async (request, response) => {
+    await readRequestBody(request);
+    const next = responses[index++];
+    if (next.retryAfter) {
+      response.setHeader('Retry-After', next.retryAfter);
+    }
+    sendJson(response, next.status, {
+      code: next.code,
+      message: next.message,
+      data: null,
+      requestId: next.requestId,
+    });
+  });
+  t.after(() => closeServer(server));
+
+  const client = createCloudClient({
+    baseUrl,
+    channel: 'android-cn',
+    getAccessToken: () => 'secret-security-token',
+  });
+  const secretCurrent = 'Current-Secret-Pwd-999!';
+  const secretNext = 'Next-Secret-Pwd-888!';
+
+  const assertSafeError = (expected) => (error) => {
+    assert.ok(error instanceof CloudClientError);
+    assert.equal(error.kind, 'api');
+    assert.equal(error.status, expected.status);
+    assert.equal(error.code, expected.code);
+    assert.equal(error.requestId, expected.requestId);
+    if (expected.retryAfter) {
+      assert.equal(error.retryAfter, expected.retryAfter);
+    }
+    const serialized = JSON.stringify(error) + String(error.message) + String(error.stack);
+    assert.equal(serialized.includes(secretCurrent), false);
+    assert.equal(serialized.includes(secretNext), false);
+    assert.equal(serialized.includes('secret-security-token'), false);
+    return true;
+  };
+
+  await assert.rejects(
+    client.users.changePassword({ currentPassword: secretCurrent, newPassword: secretNext }),
+    assertSafeError(responses[0]),
+  );
+  await assert.rejects(
+    client.users.changeUsername({ currentPassword: secretCurrent, username: 'taken-name' }),
+    assertSafeError(responses[1]),
+  );
+  await assert.rejects(
+    client.users.changePassword({ currentPassword: secretCurrent, newPassword: secretNext }),
+    assertSafeError(responses[2]),
+  );
+  await assert.rejects(
+    client.users.changePassword({ currentPassword: secretCurrent, newPassword: secretNext }),
+    assertSafeError(responses[3]),
+  );
+});
+
+test('私有头像支持 PUT multipart 上传、鉴权 GET 读取（含 404 解析）与 DELETE 删除', async (t) => {
+  const NativeFormData = globalThis.FormData;
+  const fakeImageBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
+  const capturedFormParts = [];
+  globalThis.FormData = class extends NativeFormData {
+    append(name, value, filename) {
+      capturedFormParts.push({ name, value });
+      if (name === 'file' && typeof value === 'object' && value !== null && 'uri' in value) {
+        return super.append(name, new Blob([fakeImageBytes], { type: value.type }), value.name);
+      }
+      return filename === undefined
+        ? super.append(name, value)
+        : super.append(name, value, filename);
+    }
+  };
+  t.after(() => {
+    globalThis.FormData = NativeFormData;
+  });
+
+  const requests = [];
+  let avatarPresent = false;
+  const { server, baseUrl } = await startServer(async (request, response) => {
+    const body = await readRequestBody(request);
+    requests.push({
+      method: request.method,
+      url: request.url,
+      authorization: request.headers.authorization,
+      contentType: request.headers['content-type'],
+      body,
+    });
+    if (request.method === 'PUT' && request.url === '/api/v1/android-cn/users/me/avatar') {
+      avatarPresent = true;
+      sendJson(response, 200, {
+        code: 'OK',
+        message: '成功',
+        data: { avatarUrl: '/api/v1/android-cn/users/me/avatar' },
+        requestId: 'avatar-put-1',
+      });
+      return;
+    }
+    if (request.method === 'GET' && request.url === '/api/v1/android-cn/users/me/avatar') {
+      if (!avatarPresent) {
+        sendJson(response, 404, {
+          code: 'NOT_FOUND',
+          message: '头像不存在',
+          data: null,
+          requestId: 'avatar-404-1',
+        });
+        return;
+      }
+      response.statusCode = 200;
+      response.setHeader('Content-Type', 'image/jpeg');
+      response.setHeader('Cache-Control', 'private, no-store');
+      response.end(fakeImageBytes);
+      return;
+    }
+    if (request.method === 'DELETE' && request.url === '/api/v1/android-cn/users/me/avatar') {
+      avatarPresent = false;
+      sendJson(response, 200, {
+        code: 'OK',
+        message: '成功',
+        data: null,
+        requestId: 'avatar-del-1',
+      });
+      return;
+    }
+    response.statusCode = 404;
+    response.end();
+  });
+  t.after(() => closeServer(server));
+
+  const client = createCloudClient({
+    baseUrl,
+    channel: 'android-cn',
+    getAccessToken: () => 'avatar-access-token',
+  });
+
+  const uploaded = await client.users.uploadAvatar({
+    uri: '/tmp/avatar.png',
+    name: 'avatar.png',
+    type: 'image/png',
+  });
+  assert.deepEqual(uploaded, { avatarUrl: '/api/v1/android-cn/users/me/avatar' });
+  assert.equal(capturedFormParts.length, 1);
+  assert.equal(capturedFormParts[0].name, 'file');
+  assert.equal(capturedFormParts[0].value.uri, 'file:///tmp/avatar.png');
+  assert.equal(requests[0].method, 'PUT');
+  assert.equal(requests[0].authorization, 'Bearer avatar-access-token');
+  assert.ok(String(requests[0].contentType).includes('multipart/form-data'));
+
+  const downloaded = await client.users.getAvatar();
+  assert.equal(downloaded.contentType, 'image/jpeg');
+  assert.deepEqual(Buffer.from(await downloaded.body.arrayBuffer()), fakeImageBytes);
+  assert.equal(requests[1].method, 'GET');
+  assert.equal(requests[1].authorization, 'Bearer avatar-access-token');
+
+  const deleted = await client.users.deleteAvatar();
+  assert.equal(deleted, null);
+  assert.equal(requests[2].method, 'DELETE');
+  assert.equal(requests[2].authorization, 'Bearer avatar-access-token');
+
+  await assert.rejects(client.users.getAvatar(), (error) => {
+    assert.ok(error instanceof CloudClientError);
+    assert.equal(error.kind, 'api');
+    assert.equal(error.status, 404);
+    assert.equal(error.code, 'NOT_FOUND');
+    assert.equal(error.requestId, 'avatar-404-1');
+    return true;
+  });
+});

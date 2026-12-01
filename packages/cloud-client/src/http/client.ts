@@ -20,7 +20,7 @@ type InternalCloudAxiosRequestConfig = InternalAxiosRequestConfig & { requiresAc
 /** 单个资源请求的内部定义，不包含任意 Axios 配置。 */
 export interface HttpRequest<TResponse = unknown> {
   /** 请求方法。 */
-  method: 'GET' | 'POST' | 'PATCH';
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   /** 相对固定服务与渠道前缀的路径。 */
   path: string;
   /** JSON 或资源方法构造的请求体；无请求体时缺席。 */

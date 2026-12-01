@@ -22,6 +22,24 @@ export namespace Rsp {
       userId: number;
       /** 全局唯一用户名。 */
       username: string;
+      /** 私有头像受保护相对路径；无头像时为 null，注册与改名响应缺席。 */
+      avatarUrl?: string | null;
+    }
+
+    /** 上传私有头像后返回的受保护相对地址。 */
+    export interface AvatarUploadResponse {
+      /** 当前渠道下受保护的私有头像相对路径。 */
+      avatarUrl: string;
+    }
+
+    /** 鉴权下载私有头像返回的二进制载荷及响应头。 */
+    export interface AvatarDownload {
+      /** 原生 Blob 图片载荷（image/jpeg）。 */
+      body: Blob;
+      /** 响应媒体类型；服务端未提供时为 null。 */
+      contentType: string | null;
+      /** 原始附件响应头；服务端未提供时为 null。 */
+      contentDisposition: string | null;
     }
 
     /** 本人资料中的结构化病史；保留后端允许的扩展键。 */
@@ -270,6 +288,49 @@ export namespace Rsp {
       contentType: string | null;
       /** 原始附件响应头；服务端未提供时为 null。 */
       contentDisposition: string | null;
+    }
+  }
+
+  /** 当前渠道用户意见反馈与官方回复响应。 */
+  export namespace Feedbacks {
+    /** 每条反馈至多关联的一条官方回复；时间保留北京时间原字符串。 */
+    export interface FeedbackReply {
+      /** 官方回复正文。 */
+      content: string;
+      /** 回复时间原字符串（Asia/Shanghai，格式 YYYY-MM-DD HH:mm:ss）。 */
+      repliedAt: string;
+    }
+
+    /** 普通渠道反馈详情与列表项；保留服务端原始字段和时间字符串。 */
+    export interface FeedbackDetail {
+      /** 反馈主键，正整数。 */
+      feedbackId: number;
+      /** 反馈分类：problem、suggestion 或 other。 */
+      category: Req.Feedbacks.FeedbackCategory;
+      /** 用户提交的反馈正文。 */
+      content: string;
+      /** 用户自报的联系方式；未填写时为 null。 */
+      contact: string | null;
+      /** 提交时记录的应用版本号；未提供时为 null。 */
+      appVersion: string | null;
+      /** 提交该反馈的普通用户渠道标识。 */
+      channel: string;
+      /** 提交时间原字符串（Asia/Shanghai，格式 YYYY-MM-DD HH:mm:ss）。 */
+      createdAt: string;
+      /** 唯一官方回复；尚未回复时为 null。 */
+      reply: FeedbackReply | null;
+    }
+
+    /** 普通渠道历史意见反馈分页结果，按创建时间与主键倒序排列。 */
+    export interface FeedbackPage {
+      /** 当前页反馈记录。 */
+      items: FeedbackDetail[];
+      /** 当前账号在该渠道下的历史反馈总条数。 */
+      total: number;
+      /** 本页起始偏移。 */
+      offset: number;
+      /** 本页条数上限。 */
+      limit: number;
     }
   }
 }

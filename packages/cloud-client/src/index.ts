@@ -2,6 +2,8 @@
 
 import { createAuthApi } from './apis/auth';
 import type { AuthApi } from './apis/auth';
+import { createFeedbacksApi } from './apis/feedback';
+import type { FeedbacksApi } from './apis/feedback';
 import { createHttpClient } from './http/client';
 import { createModelsApi } from './apis/model';
 import type { ModelsApi } from './apis/model';
@@ -59,6 +61,8 @@ export interface CloudClient {
   tasks: TasksApi;
   /** 当前账号最新健康结果与单页指标历史。 */
   measurements: MeasurementsApi;
+  /** 当前渠道用户意见反馈提交与分页查询。 */
+  feedbacks: FeedbacksApi;
 }
 
 /** 创建服务地址和渠道显式隔离的云端客户端。 */
@@ -71,12 +75,14 @@ export function createCloudClient(options: CloudClientOptions): CloudClient {
     models: createModelsApi(http),
     tasks: createTasksApi(http),
     measurements: createMeasurementsApi(http),
+    feedbacks: createFeedbacksApi(http),
   };
 }
 
 export { CloudClientError } from './errors';
 export type { CloudClientErrorKind, CloudClientErrorOptions } from './errors';
 export type { AuthApi } from './apis/auth';
+export type { FeedbacksApi } from './apis/feedback';
 export type { ModelsApi } from './apis/model';
 export type { MeasurementsApi } from './apis/measurement';
 export type { TasksApi } from './apis/task';
