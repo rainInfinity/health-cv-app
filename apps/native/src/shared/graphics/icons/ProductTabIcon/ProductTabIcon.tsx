@@ -3,7 +3,7 @@
 import { useId } from 'react'
 import Svg, { Circle, Defs, Mask, Path, Rect } from 'react-native-svg'
 
-/** 产品底栏的健康、功能、历史和我的四类图形。 */
+/** 产品底栏的健康、功能、趋势和我的四类图形。 */
 export type ProductTabIconKind = 'home' | 'features' | 'history' | 'user'
 
 /** 定义产品图标类别、选中状态与稳定的绘制尺寸。 */
@@ -18,10 +18,10 @@ export interface ProductTabIconProps {
   size: number
 }
 
-/** 绘制装饰图标；历史选中态通过实例独立蒙版镂空时针。 */
+/** 绘制装饰图标；趋势选中态通过实例独立蒙版镂空折线。 */
 export function ProductTabIcon({ kind, selected, color, size }: ProductTabIconProps) {
   const instanceId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
-  const historyMaskId = `product-tab-history-hands-${instanceId}`
+  const trendsMaskId = `product-tab-trends-line-${instanceId}`
 
   return (
     <Svg
@@ -51,7 +51,7 @@ export function ProductTabIcon({ kind, selected, color, size }: ProductTabIconPr
           {selected && (
             <Defs>
               <Mask
-                id={historyMaskId}
+                id={trendsMaskId}
                 x={0}
                 y={0}
                 width={24}
@@ -60,15 +60,31 @@ export function ProductTabIcon({ kind, selected, color, size }: ProductTabIconPr
                 maskContentUnits="userSpaceOnUse"
               >
                 <Rect width={24} height={24} fill="white" stroke="none" />
-                <Path d="M12 7v5l3 2" fill="none" stroke="black" />
+                <Path
+                  d="m7 15 3.5-3.5 2.5 2.5L17 9.5M14 9.5h3v3"
+                  fill="none"
+                  stroke="black"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
               </Mask>
             </Defs>
           )}
-          <Path
-            d="M12 3a9 9 0 1 1-9 9H1V5l2.9 2.9A9 9 0 0 1 12 3Z"
-            mask={selected ? `url(#${historyMaskId})` : undefined}
+          <Rect
+            x={3}
+            y={3}
+            width={18}
+            height={18}
+            rx={4}
+            mask={selected ? `url(#${trendsMaskId})` : undefined}
           />
-          {!selected && <Path d="M12 7v5l3 2" />}
+          {!selected && (
+            <>
+              <Path d="m7 15 3.5-3.5 2.5 2.5L17 9.5" />
+              <Path d="M14 9.5h3v3" />
+            </>
+          )}
         </>
       )}
       {kind === 'user' && (

@@ -1,7 +1,7 @@
 /** 统一北京时间中文日期与24小时制显示，不依赖设备语言或 Intl 的地区数据。 */
 
 /** 页面正文、记录日期及紧凑趋势轴的显示形式。 */
-type DateTimeFormat = 'dateTime' | 'fullDateTime' | 'date' | 'axisDate' | 'time'
+type DateTimeFormat = 'dateTime' | 'fullDateTime' | 'date' | 'fullDate' | 'axisDate' | 'time'
 
 const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000
 
@@ -41,6 +41,7 @@ export function formatBeijingDateTime(value: string | number, format: DateTimeFo
   if (format === 'axisDate') return `${month}/${day}`
   const calendarDate = `${month}月${day}日`
   if (format === 'date') return calendarDate
+  if (format === 'fullDate') return `${date.getUTCFullYear()}年${calendarDate}`
   const time = `${String(date.getUTCHours()).padStart(2, '0')}:${String(date.getUTCMinutes()).padStart(2, '0')}`
   if (format === 'time') return time
   return format === 'fullDateTime' ? `${date.getUTCFullYear()}年${calendarDate} ${time}` : `${calendarDate} ${time}`

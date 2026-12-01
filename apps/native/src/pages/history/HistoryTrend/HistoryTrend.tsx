@@ -1,4 +1,4 @@
-/** 历史正向健康读数的独立 ECharts 原生 SVG；不复用脉搏波幅值翻转。 */
+/** 历史正向健康读数的独立 ECharts 原生 SVG；支持参考区间分段着色与均值参考虚线。 */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo, Animated, Easing, View, type GestureResponderEvent } from 'react-native'
@@ -7,24 +7,66 @@ import { init, use } from 'echarts/core'
 import type { ComposeOption, EChartsType } from 'echarts/core'
 import { LineChart } from 'echarts/charts'
 import type { LineSeriesOption } from 'echarts/charts'
-import { GridComponent, LegendComponent, TooltipComponent, MarkPointComponent } from 'echarts/components'
-import type { GridComponentOption, LegendComponentOption, TooltipComponentOption, MarkPointComponentOption } from 'echarts/components'
+import {
+  GridComponent,
+  LegendComponent,
+  MarkLineComponent,
+  MarkPointComponent,
+  TooltipComponent,
+  VisualMapComponent,
+} from 'echarts/components'
+import type {
+  GridComponentOption,
+  LegendComponentOption,
+  MarkLineComponentOption,
+  MarkPointComponentOption,
+  TooltipComponentOption,
+  VisualMapComponentOption,
+} from 'echarts/components'
 import { useTheme } from 'styled-components/native'
 import { AppText } from '@/shared/components/AppText'
 import { formatBeijingDateTime } from '@/shared/dateTime'
-import { formatHistoryNumber } from '../historyModel'
-import type { HistoryRange, HistoryRecord, HistoryStatistic } from '../historyModel'
-import { ChartStage, LegendButton, LegendRow, LegendStroke, ReadingTooltip } from './styles'
+import { classifyHistoryReading, formatHistoryNumber } from '../historyModel'
+import type {
+  HistoryNormalRange,
+  HistoryRange,
+  HistoryReadingStatus,
+  HistoryRecord,
+  HistoryStatistic,
+} from '../historyModel'
+import { ChartStage, ChartTitle, LegendButton, LegendRow, LegendStroke, ReadingTooltip } from './styles'
 
-use([LineChart, GridComponent, LegendComponent, TooltipComponent, MarkPointComponent, SVGRenderer])
-type TrendOption = ComposeOption<LineSeriesOption | GridComponentOption | LegendComponentOption | TooltipComponentOption | MarkPointComponentOption>
+use([
+  LineChart,
+  GridComponent,
+  LegendComponent,
+  TooltipComponent,
+  MarkPointComponent,
+  MarkLineComponent,
+  VisualMapComponent,
+  SVGRenderer,
+])
+
+type TrendOption = ComposeOption<
+  | LineSeriesOption
+  | GridComponentOption
+  | LegendComponentOption
+  | TooltipComponentOption
+  | MarkPointComponentOption
+  | MarkLineComponentOption
+  | VisualMapComponentOption
+>
 
 /** 当前筛选结果的纯展示输入，不承担认证、查询或医学判断。 */
 export interface HistoryTrendProps {
+  /** 图内左上角展示的趋势标题，如「血压趋势」。 */
+  title: string
   /** 按测量时间正序排列的实际区间记录，不补零或补造日期。 */
   records: readonly HistoryRecord[]
   /** 与 records 同源、按读数组件顺序排列的区间统计。 */
   statistics: readonly HistoryStatistic[]
+  /** 与读数组件一一对应的参考正常区间，仅用于分段着色展示。 */
+  normalRanges: readonly HistoryNormalRange[]
   /** 已提交的含首尾日历区间，用于保持真实日期坐标边界。 */
   range: HistoryRange
   /** 各读数组件的本地化名称，血压依次为收缩压和舒张压。 */
@@ -33,9 +75,11 @@ export interface HistoryTrendProps {
   unit: string
   /** 纵轴下界、上界及刻度间隔，不用于推断健康等级。 */
   domain: readonly [number, number, number]
-  /** 最高值标记的本地化语义名称，图中以同色上三角表示。 */
+  /** 均值参考线标签前缀，如「均值」。 */
+  averageLabel: string
+  /** 最高值标记的本地化语义名称，图中以状态色上三角表示。 */
   maximumLabel: string
-  /** 最低值标记的本地化语义名称，图中以同色下三角表示。 */
+  /** 最低值标记的本地化语义名称，图中以状态色下三角表示。 */
   minimumLabel: string
   /** 最高最低相等时的合并语义名称，图中以双三角表示。 */
   combinedLabel: string
@@ -45,8 +89,36 @@ export interface HistoryTrendProps {
   legendAccessibility: string
 }
 
+/** 将六位十六进制颜色转为 rgba 字符串，避免原生 SVG 渲染器忽略八位十六进制透明度。 */
+function hexToRgba(hex: string, alpha: number): string {
+  const r = parseInt(hex.slice(1, 3), 16)
+  const g = parseInt(hex.slice(3, 5), 16)
+  const b = parseInt(hex.slice(5, 7), 16)
+  return `rgba(${r},${g},${b},${alpha})`
+}
 
-/** 图例仅操作曲线、面积和极值，统计始终由调用方的筛选结果决定。 */
+/** 按正常、偏低与偏高参考区间拆分 ECharts 分段着色配置；保留有限区间以兼容 SVG 渲染器。 */
+function buildVisualMapPieces(
+  range: HistoryNormalRange | undefined,
+  domain: readonly [number, number, number],
+  palette: { low: string; normal: string; high: string },
+) {
+  if (!range) return [{ gte: domain[0], lte: domain[1], color: palette.normal }]
+  const pieces: Array<{ lt?: number; gte?: number; lte?: number; gt?: number; color: string }> = []
+  if (range.lowBelow !== undefined) pieces.push({ lt: range.lowBelow, color: palette.low })
+  const normalPiece: { gte?: number; lt?: number; lte?: number; color: string } = { color: palette.normal }
+  if (range.lowBelow !== undefined) normalPiece.gte = range.lowBelow
+  if (range.highAt !== undefined) normalPiece.lt = range.highAt
+  else if (range.highAbove !== undefined) normalPiece.lte = range.highAbove
+  else normalPiece.lte = Math.max(domain[1], (range.lowBelow ?? 0) + 1)
+  pieces.push(normalPiece)
+  if (range.highAt !== undefined) pieces.push({ gte: range.highAt, color: palette.high })
+  else if (range.highAbove !== undefined) pieces.push({ gt: range.highAbove, color: palette.high })
+  else pieces.push({ gt: normalPiece.lte, color: palette.normal })
+  return pieces
+}
+
+/** 图例仅操作血压双曲线、面积、均值线和极值，统计始终由调用方的筛选结果决定。 */
 export function HistoryTrend(props: HistoryTrendProps) {
   const theme = useTheme()
   const host = useRef<HTMLElement | null>(null)
@@ -81,6 +153,7 @@ export function HistoryTrend(props: HistoryTrendProps) {
   /** 按下位置确定触摸坐标，横向意图明确后才阻止父页面接管。 */
   const touch = useRef<{ pageX: number; pageY: number; x: number; dragging: boolean } | null>(null)
   const colors = [theme.colors.brand.primary, theme.colors.brand.gradient.end]
+  const showLegend = props.labels.length > 1
 
   useEffect(() => {
     let mounted = true
@@ -119,57 +192,199 @@ export function HistoryTrend(props: HistoryTrendProps) {
   useEffect(() => {
     setLegendState((previous) => previous.selectionKey === selectionKey ? previous : { selectionKey, hidden: [] })
   }, [selectionKey])
-  const option = useMemo<TrendOption>(() => ({
-    animation: reduceMotion === false,
-    animationDuration: 350,
-    animationDurationUpdate: 350,
-    animationEasing: 'cubicOut',
-    animationEasingUpdate: 'cubicOut',
-    useUTC: true,
-    grid: { left: 0, right: 36, top: 52, bottom: 28 },
-    legend: { show: false, data: props.labels.slice(), selected: Object.fromEntries(props.labels.map((label, index) => [label, !hidden.includes(index)])) },
-    tooltip: {
-      trigger: 'axis', triggerOn: 'none', showContent: false,
-      axisPointer: { type: 'line', snap: true, animation: false, lineStyle: { color: theme.colors.text.muted, type: 'dashed' } },
-    },
-    xAxis: {
-      type: 'time', min: Date.parse(`${props.range.from}T00:00:00+08:00`), max: Date.parse(`${props.range.to}T23:59:59.999+08:00`), splitNumber: props.range.from === props.range.to ? 4 : 3,
-      axisLine: { show: false }, axisTick: { show: false }, splitLine: { show: false },
-      axisLabel: { color: theme.colors.text.muted, fontSize: 11, hideOverlap: true, showMinLabel: true, alignMinLabel: 'left', formatter: (value: number) => formatBeijingDateTime(value, props.range.from === props.range.to ? 'time' : 'axisDate') },
-    },
-    yAxis: {
-      type: 'value', position: 'right', min: props.domain[0], max: props.domain[1], interval: props.domain[2],
-      axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: theme.colors.text.muted, fontSize: 11 },
-      splitLine: { lineStyle: { color: theme.colors.border.default, type: 'dashed' } },
-    },
-    series: props.labels.map((label, component) => {
-      const color = component === 0 ? theme.colors.brand.primary : theme.colors.brand.gradient.end
-      // zrender 只将 rgba 的透明度拆成 stop-opacity，八位十六进制会被原生初帧忽略。
-      const transparentColor = `rgba(${parseInt(color.slice(1, 3), 16)},${parseInt(color.slice(3, 5), 16)},${parseInt(color.slice(5, 7), 16)},0)`
-      const statistic = props.statistics[component]
-      /** 极值绑定首条位置，以同色图标和数值标注，相等时合并。 */
-      const mark = (record: HistoryRecord, value: number, text: string, icon: '▲' | '▼' | '▲▼', position: 'top' | 'bottom') => {
-        const index = props.records.indexOf(record)
-        return { name: text, coord: [Date.parse(record.measuredAt), value], value, label: { formatter: `{icon|${icon}} ${formatHistoryNumber(value)}`, position, align: index === 0 ? 'left' as const : index >= props.records.length - 2 ? 'right' as const : 'center' as const } }
-      }
-      return {
-        id: `history-${component}`, name: label, type: 'line' as const,
-        data: props.records.map((record) => [Date.parse(record.measuredAt), record.values[component]]),
-        showSymbol: false, symbol: 'circle', symbolSize: 7, smooth: .3, smoothMonotone: 'x' as const, connectNulls: false,
-        lineStyle: { width: 2.5, color, type: component === 0 ? 'solid' as const : 'dashed' as const },
-        areaStyle: { origin: 'start' as const, opacity: .28, color: { type: 'linear' as const, x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color }, { offset: 1, color: transparentColor }] } },
-        itemStyle: { color: theme.colors.surface.default, borderWidth: 2, borderColor: color },
-        emphasis: { scale: 1.5, itemStyle: { color: theme.colors.surface.default, borderWidth: 2, borderColor: color } },
-        markPoint: {
-          symbolSize: 0, silent: true,
-          label: { color: theme.colors.text.secondary, fontSize: 11, distance: 6, backgroundColor: `${theme.colors.surface.default}E6`, padding: [3, 5], borderRadius: 5, rich: { icon: { color, fontSize: 10 } } },
-          data: statistic.minimum === statistic.maximum
-            ? [mark(statistic.maximumRecord, statistic.maximum, props.combinedLabel, '▲▼', 'top')]
-            : [mark(statistic.maximumRecord, statistic.maximum, props.maximumLabel, '▲', 'top'), mark(statistic.minimumRecord, statistic.minimum, props.minimumLabel, '▼', 'bottom')],
+
+  const option = useMemo<TrendOption>(() => {
+    const singleSeries = props.labels.length === 1
+    const lowColor = theme.colors.accent.blue
+    const highColor = theme.colors.accent.rose
+    const highTextColor = theme.colors.accent.roseMuted
+    const statusColor = (status: HistoryReadingStatus, normalColor: string) =>
+      status === 'high' ? highColor : status === 'low' ? lowColor : normalColor
+    const statusTextColor = (status: HistoryReadingStatus, normalColor: string) =>
+      status === 'high' ? highTextColor : status === 'low' ? lowColor : normalColor
+
+    return {
+      animation: reduceMotion === false,
+      animationDuration: 350,
+      animationDurationUpdate: 350,
+      animationEasing: 'cubicOut',
+      animationEasingUpdate: 'cubicOut',
+      useUTC: true,
+      grid: { left: 0, right: 32, top: singleSeries ? 46 : 52, bottom: 28 },
+      legend: {
+        show: false,
+        data: props.labels.slice(),
+        selected: Object.fromEntries(props.labels.map((label, index) => [label, !hidden.includes(index)])),
+      },
+      visualMap: props.labels.map((_, component) => ({
+        show: false,
+        type: 'piecewise' as const,
+        seriesIndex: component,
+        dimension: 1,
+        pieces: buildVisualMapPieces(props.normalRanges[component], props.domain, {
+          low: lowColor,
+          normal: component === 0 ? theme.colors.brand.primary : theme.colors.brand.gradient.end,
+          high: highColor,
+        }),
+      })),
+      tooltip: {
+        trigger: 'axis',
+        triggerOn: 'none',
+        showContent: false,
+        axisPointer: {
+          type: 'line',
+          snap: true,
+          animation: false,
+          lineStyle: { color: theme.colors.text.muted, type: 'dashed' },
         },
-      }
-    }),
-  }), [props, theme, hidden, reduceMotion])
+      },
+      xAxis: {
+        type: 'time',
+        min: Date.parse(`${props.range.from}T00:00:00+08:00`),
+        max: Date.parse(`${props.range.to}T23:59:59.999+08:00`),
+        splitNumber: props.range.from === props.range.to ? 4 : 3,
+        axisLine: { show: false },
+        axisTick: { show: false },
+        splitLine: { show: false },
+        axisLabel: {
+          color: theme.colors.text.muted,
+          fontSize: 11,
+          hideOverlap: true,
+          showMinLabel: true,
+          alignMinLabel: 'left',
+          formatter: (value: number) =>
+            formatBeijingDateTime(value, props.range.from === props.range.to ? 'time' : 'axisDate'),
+        },
+      },
+      yAxis: {
+        type: 'value',
+        position: 'right',
+        min: props.domain[0],
+        max: props.domain[1],
+        interval: props.domain[2],
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { color: theme.colors.text.muted, fontSize: 11, margin: 6 },
+        splitLine: { lineStyle: { color: theme.colors.border.default, type: 'dashed' } },
+      },
+      series: props.labels.map((label, component) => {
+        const seriesColor = component === 0 ? theme.colors.brand.primary : theme.colors.brand.gradient.end
+        const transparentColor = hexToRgba(seriesColor, 0)
+        const range = props.normalRanges[component]
+        const statistic = props.statistics[component]
+        const avgStatus = classifyHistoryReading(statistic.average, range)
+        const maxStatus = classifyHistoryReading(statistic.maximum, range)
+        const minStatus = classifyHistoryReading(statistic.minimum, range)
+        const avgLineColor = statusColor(avgStatus, singleSeries ? theme.colors.brand.action : seriesColor)
+        const avgLabelColor = statusTextColor(
+          avgStatus,
+          singleSeries ? theme.colors.brand.action : (component === 1 ? '#1D9B7B' : theme.colors.brand.action),
+        )
+
+        /** 极值绑定时间顺序首条位置，以对应区间状态色三角图标和截断数值标注。 */
+        const mark = (
+          record: HistoryRecord,
+          value: number,
+          status: HistoryReadingStatus,
+          text: string,
+          icon: '▲' | '▼' | '▲▼',
+          position: 'top' | 'bottom',
+        ) => {
+          const index = props.records.indexOf(record)
+          return {
+            name: text,
+            coord: [Date.parse(record.measuredAt), value],
+            value,
+            label: {
+              formatter: `{${status}|${icon}} ${formatHistoryNumber(value)}`,
+              position,
+              align: index === 0 ? 'left' as const : index >= props.records.length - 2 ? 'right' as const : 'center' as const,
+            },
+          }
+        }
+
+        return {
+          id: `history-${component}`,
+          name: label,
+          type: 'line' as const,
+          data: props.records.map((record) => {
+            const value = record.values[component]
+            const pointColor = statusColor(classifyHistoryReading(value, range), seriesColor)
+            return {
+              value: [Date.parse(record.measuredAt), value],
+              itemStyle: { color: theme.colors.surface.default, borderWidth: 2, borderColor: pointColor },
+              emphasis: { itemStyle: { color: theme.colors.surface.default, borderWidth: 2, borderColor: pointColor } },
+            }
+          }),
+          showSymbol: false,
+          symbol: 'circle',
+          symbolSize: 7,
+          smooth: 0.3,
+          smoothMonotone: 'x' as const,
+          connectNulls: false,
+          lineStyle: { width: 2.5, type: component === 0 ? 'solid' as const : 'dashed' as const },
+          areaStyle: {
+            origin: 'start' as const,
+            opacity: 0.22,
+            color: {
+              type: 'linear' as const,
+              x: 0,
+              y: 0,
+              x2: 0,
+              y2: 1,
+              colorStops: [
+                { offset: 0, color: seriesColor },
+                { offset: 1, color: transparentColor },
+              ],
+            },
+          },
+          itemStyle: { color: theme.colors.surface.default, borderWidth: 2, borderColor: seriesColor },
+          emphasis: { scale: 1.5 },
+          markPoint: {
+            symbolSize: 0,
+            silent: true,
+            label: {
+              color: theme.colors.text.secondary,
+              fontSize: 11,
+              distance: 6,
+              backgroundColor: hexToRgba(theme.colors.surface.default, 0.9),
+              padding: [3, 5],
+              borderRadius: 5,
+              rich: {
+                normal: { color: seriesColor, fontSize: 10 },
+                low: { color: lowColor, fontSize: 10 },
+                high: { color: highColor, fontSize: 10 },
+              },
+            },
+            data: statistic.minimum === statistic.maximum
+              ? [mark(statistic.maximumRecord, statistic.maximum, maxStatus, props.combinedLabel, '▲▼', 'top')]
+              : [
+                mark(statistic.maximumRecord, statistic.maximum, maxStatus, props.maximumLabel, '▲', 'top'),
+                mark(statistic.minimumRecord, statistic.minimum, minStatus, props.minimumLabel, '▼', 'bottom'),
+              ],
+          },
+          markLine: {
+            silent: true,
+            symbol: ['none', 'none'] as [string, string],
+            animation: false,
+            lineStyle: { color: hexToRgba(avgLineColor, 0.52), width: 1.5, type: 'dashed' as const },
+            label: {
+              show: true,
+              position: 'insideStartTop' as const,
+              distance: 4,
+              formatter: `${props.averageLabel} ${formatHistoryNumber(statistic.average)}`,
+              color: avgLabelColor,
+              fontSize: 11,
+              backgroundColor: hexToRgba(theme.colors.surface.default, 0.88),
+              padding: [2, 6],
+              borderRadius: 4,
+            },
+            data: [{ yAxis: statistic.average }],
+          },
+        }
+      }),
+    }
+  }, [props, theme, hidden, reduceMotion])
 
   useEffect(() => {
     if (!host.current || width <= 0) return
@@ -185,11 +400,16 @@ export function HistoryTrend(props: HistoryTrendProps) {
         instance.off('finished', onFinished)
       }
       instance.on('finished', onFinished)
-    } else if (chart.current.getWidth() !== width) chart.current.resize({ width, height: 232 })
+    } else if (chart.current.getWidth() !== width) {
+      chart.current.resize({ width, height: 232 })
+    }
     chart.current.dispatchAction({ type: 'downplay' })
     chart.current.dispatchAction({ type: 'hideTip' })
-    // 首帧沿用原生渐入，后续保留系列身份以执行 ECharts 更新动画并移除旧系列。
-    chart.current.setOption({ ...option, animationDuration: rendered.current ? 350 : 0 }, { replaceMerge: ['series'] })
+    // 首帧沿用原生渐入，后续保留系列身份以执行 ECharts 更新动画并移除旧系列与分段映射。
+    chart.current.setOption(
+      { ...option, animationDuration: rendered.current ? 350 : 0 },
+      { replaceMerge: ['series', 'visualMap'] },
+    )
     lastPoint.current = null
     touch.current = null
     setReading(null)
@@ -208,12 +428,15 @@ export function HistoryTrend(props: HistoryTrendProps) {
     if (!Number.isFinite(timestamp)) return
     let nearest = 0
     for (let index = 1; index < props.records.length; index += 1) {
-      if (Math.abs(Date.parse(props.records[index].measuredAt) - timestamp) < Math.abs(Date.parse(props.records[nearest].measuredAt) - timestamp)) nearest = index
+      if (Math.abs(Date.parse(props.records[index].measuredAt) - timestamp) < Math.abs(Date.parse(props.records[nearest].measuredAt) - timestamp)) {
+        nearest = index
+      }
     }
     if (lastPoint.current === nearest) return
     if (lastPoint.current !== null) instance.dispatchAction({ type: 'downplay', dataIndex: lastPoint.current })
     lastPoint.current = nearest
     const seriesIndex = props.labels.findIndex((_, index) => !hidden.includes(index))
+    if (seriesIndex < 0) return
     const record = props.records[nearest]
     const point = instance.convertToPixel({ seriesIndex }, [Date.parse(record.measuredAt), record.values[seriesIndex]]) as number[]
     if (!point || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) return
@@ -253,8 +476,14 @@ export function HistoryTrend(props: HistoryTrendProps) {
 
   return (
     <ChartStage style={{ opacity }} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      <ChartTitle pointerEvents="none">
+        <AppText variant="label" tone="secondary">{props.title}</AppText>
+      </ChartTitle>
       <View
-        accessible accessibilityRole="image" accessibilityLabel={props.accessibilityLabel} style={{ height: 232 }}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={props.accessibilityLabel}
+        style={{ height: 232 }}
         onTouchStart={(event) => {
           const { pageX, pageY, locationX, touches } = event.nativeEvent
           touch.current = touches.length === 1 ? { pageX, pageY, x: locationX, dragging: false } : null
@@ -271,20 +500,46 @@ export function HistoryTrend(props: HistoryTrendProps) {
         onTouchEnd={(event) => {
           const start = touch.current
           if (!start || start.dragging) return
-          if (Math.abs(event.nativeEvent.pageX - start.pageX) < 6 && Math.abs(event.nativeEvent.pageY - start.pageY) < 6) showReading(start.x)
+          if (Math.abs(event.nativeEvent.pageX - start.pageX) < 6 && Math.abs(event.nativeEvent.pageY - start.pageY) < 6) {
+            showReading(start.x)
+          }
           touch.current = null
         }}
       >
-        <View pointerEvents="none"><SvgChart ref={host} handleGesture={false} style={{ width, height: 232 }} /></View>
+        <View pointerEvents="none">
+          <SvgChart ref={host} handleGesture={false} style={{ width, height: 232 }} />
+        </View>
       </View>
-      <LegendRow accessibilityLabel={props.legendAccessibility}>
-        {props.labels.map((label, index) => (
-          <LegendButton key={label} accessibilityRole="button" accessibilityState={{ selected: !hidden.includes(index) }} onPress={() => setLegendState({ selectionKey, hidden: hidden.includes(index) ? hidden.filter((item) => item !== index) : [...hidden, index] })} style={{ opacity: hidden.includes(index) ? .4 : 1 }}>
-            <LegendStroke style={{ borderColor: colors[index], borderStyle: index === 0 ? 'solid' : 'dashed' }} />
-            <AppText variant="caption" tone="secondary">{label}</AppText>
-          </LegendButton>
-        ))}
-      </LegendRow>
+      {showLegend && (
+        <LegendRow accessibilityLabel={props.legendAccessibility}>
+          {props.labels.map((label, index) => {
+            const isHidden = hidden.includes(index)
+            return (
+              <LegendButton
+                key={label}
+                accessibilityRole="button"
+                accessibilityState={{ selected: !isHidden }}
+                onPress={() =>
+                  setLegendState({
+                    selectionKey,
+                    hidden: isHidden ? hidden.filter((item) => item !== index) : [...hidden, index],
+                  })
+                }
+                style={{ opacity: isHidden ? 0.4 : 1 }}
+              >
+                <LegendStroke style={{ borderColor: colors[index], borderStyle: index === 0 ? 'solid' : 'dashed' }} />
+                <AppText
+                  variant="caption"
+                  tone="secondary"
+                  style={isHidden ? { textDecorationLine: 'line-through' } : undefined}
+                >
+                  {label}
+                </AppText>
+              </LegendButton>
+            )
+          })}
+        </LegendRow>
+      )}
       {activeReading && record ? (
         <ReadingTooltip
           pointerEvents="none"
@@ -303,7 +558,7 @@ export function HistoryTrend(props: HistoryTrendProps) {
             boxShadow: [{ offsetX: 0, offsetY: 4, blurRadius: 16, color: `${theme.colors.text.primary}1F` }],
           }}
         >
-          <AppText variant="caption">{formatBeijingDateTime(record.measuredAt, 'fullDateTime')}</AppText>
+          <AppText variant="caption" tone="muted">{formatBeijingDateTime(record.measuredAt, 'fullDateTime')}</AppText>
           {record.values.map((value, component) => (
             <AppText key={component} variant="caption">{`${props.labels[component]}  ${formatHistoryNumber(value)} ${props.unit}`}</AppText>
           ))}

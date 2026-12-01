@@ -1,0 +1,266 @@
+/** 固定六行日历与年月日切换弹窗；仅在显式选日并确认合法区间后提交。 */
+
+import { useEffect, useState } from 'react'
+import { Modal, ScrollView, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useStore } from '@nanostores/react'
+import { useTheme } from 'styled-components/native'
+import { ActionButton } from '@/shared/components/ActionButton'
+import { AppText } from '@/shared/components/AppText'
+import { ArrowLeft, ArrowRight } from '@/shared/graphics'
+import { historyMessages } from '../historyMessages'
+import { calendarMonthCells, isValidHistoryRange, moveCalendarMonth } from '../historyModel'
+import type { HistoryRange } from '../historyModel'
+import {
+  CalendarCell,
+  CalendarGrid,
+  CalendarHighlight,
+  CalendarOption,
+  Row,
+  Scrim,
+  Sheet,
+  SheetHeader,
+  TextButton,
+} from './styles'
+
+/** 日期区间选择弹窗属性。 */
+export interface HistoryDateModalProps {
+  /** 是否可见。 */
+  visible: boolean
+  /** 当前已提交的起止日期区间，每次打开据此建立独立草稿。 */
+  range: HistoryRange
+  /** 取消、遮罩或系统返回回调，不改动已提交筛选。 */
+  onCancel: () => void
+  /** 显式选日并确认合法起止区间时回调提交。 */
+  onConfirm: (range: HistoryRange) => void
+}
+
+/** 复用趋势页与历史记录页统一的固定六行日期与年月日选择弹窗。 */
+export function HistoryDateModal({ visible, range, onCancel, onConfirm }: HistoryDateModalProps) {
+  const theme = useTheme()
+  const insets = useSafeAreaInsets()
+  const messages = useStore(historyMessages)
+  const [draft, setDraft] = useState<HistoryRange>(range)
+  const [calendarField, setCalendarField] = useState<'from' | 'to'>('from')
+  const [month, setMonth] = useState(range.from.slice(0, 7))
+  const [calendarMode, setCalendarMode] = useState<'day' | 'month' | 'year'>('day')
+  const [yearPage, setYearPage] = useState(() => Math.floor(Number(range.from.slice(0, 4)) / 12) * 12)
+  const [dateError, setDateError] = useState(false)
+  const [dateSelected, setDateSelected] = useState(false)
+
+  useEffect(() => {
+    if (!visible) return
+    setDraft({ from: range.from, to: range.to })
+    setMonth(range.from.slice(0, 7))
+    setYearPage(Math.floor(Number(range.from.slice(0, 4)) / 12) * 12)
+    setCalendarField('from')
+    setCalendarMode('day')
+    setDateError(false)
+    setDateSelected(false)
+  }, [visible, range.from, range.to])
+
+  /** 箭头根据当前面板浏览月份、年份或十二年区间，不提交日期草稿。 */
+  function moveCalendar(direction: -1 | 1) {
+    if (calendarMode === 'year') setYearPage((current) => current + direction * 12)
+    else if (calendarMode === 'month') setMonth((current) => `${Number(current.slice(0, 4)) + direction}${current.slice(4)}`)
+    else setMonth((current) => moveCalendarMonth(current, direction))
+  }
+
+  /** 未点选日期时原样取消；只有显式选日且范围合法才提交。 */
+  function handleConfirm() {
+    if (!dateSelected) {
+      onCancel()
+      return
+    }
+    if (!isValidHistoryRange(draft)) {
+      setDateError(true)
+      return
+    }
+    onConfirm(draft)
+  }
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+      <Scrim onPress={onCancel} style={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }}>
+        <Sheet onStartShouldSetResponder={() => true} accessibilityViewIsModal>
+          <SheetHeader>
+            <AppText variant="section" style={{ flex: 1, textAlign: 'center', fontWeight: '700' }}>
+              {messages.chooseDates}
+            </AppText>
+          </SheetHeader>
+          <ScrollView
+            contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 16, gap: 12 }}
+            showsVerticalScrollIndicator={false}
+          >
+            <Row>
+              {(['from', 'to'] as const).map((field) => (
+                <TextButton
+                  key={field}
+                  style={{
+                    flex: 1,
+                    borderRadius: 8,
+                    backgroundColor: calendarField === field ? theme.colors.brand.subtle : theme.colors.surface.subtle,
+                  }}
+                  onPress={() => {
+                    setCalendarField(field)
+                    setMonth(draft[field].slice(0, 7))
+                    setCalendarMode('day')
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: calendarField === field }}
+                >
+                  <AppText variant="caption" tone="secondary">
+                    {field === 'from' ? messages.startDate : messages.endDate}
+                  </AppText>
+                  <AppText variant="label">{draft[field]}</AppText>
+                </TextButton>
+              ))}
+            </Row>
+            <Row>
+              <TextButton
+                onPress={() => moveCalendar(-1)}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  calendarMode === 'day' ? messages.previousMonth : calendarMode === 'month' ? '上一年' : '上十二年'
+                }
+              >
+                <ArrowLeft size={20} color={theme.colors.brand.action} />
+              </TextButton>
+              <Row style={{ gap: 0 }}>
+                <TextButton
+                  onPress={() => {
+                    setYearPage(Math.floor(Number(month.slice(0, 4)) / 12) * 12)
+                    setCalendarMode((current) => (current === 'year' ? 'day' : 'year'))
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="选择年份"
+                  accessibilityState={{ selected: calendarMode === 'year' }}
+                >
+                  <AppText
+                    variant="section"
+                    style={{ color: calendarMode === 'year' ? theme.colors.brand.action : theme.colors.text.primary }}
+                  >
+                    {calendarMode === 'year' ? `${yearPage}至${yearPage + 11}` : `${month.slice(0, 4)}年`}
+                  </AppText>
+                </TextButton>
+                {calendarMode !== 'year' && (
+                  <TextButton
+                    onPress={() => setCalendarMode((current) => (current === 'month' ? 'day' : 'month'))}
+                    accessibilityRole="button"
+                    accessibilityLabel="选择月份"
+                    accessibilityState={{ selected: calendarMode === 'month' }}
+                  >
+                    <AppText
+                      variant="section"
+                      style={{ color: calendarMode === 'month' ? theme.colors.brand.action : theme.colors.text.primary }}
+                    >
+                      {month.slice(5)}月
+                    </AppText>
+                  </TextButton>
+                )}
+              </Row>
+              <TextButton
+                onPress={() => moveCalendar(1)}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  calendarMode === 'day' ? messages.nextMonth : calendarMode === 'month' ? '下一年' : '下十二年'
+                }
+              >
+                <ArrowRight size={20} color={theme.colors.brand.action} />
+              </TextButton>
+            </Row>
+            {calendarMode === 'day' ? (
+              <CalendarGrid>
+                {messages.weekdays.split(',').map((weekday: string) => (
+                  <View key={weekday} style={{ width: '14.285714%', alignItems: 'center', paddingVertical: 8 }}>
+                    <AppText variant="caption" tone="secondary">{weekday}</AppText>
+                  </View>
+                ))}
+                {calendarMonthCells(month).map((date, index) => (
+                  <CalendarCell
+                    key={date ?? `empty-${index}`}
+                    disabled={date === null}
+                    accessibilityRole="button"
+                    accessibilityLabel={date ?? undefined}
+                    accessibilityState={{ selected: date !== null && (date === draft.from || date === draft.to) }}
+                    onPress={() => {
+                      if (!date) return
+                      setDraft((current) => ({ ...current, [calendarField]: date }))
+                      setDateSelected(true)
+                      setDateError(false)
+                      if (calendarField === 'from') setCalendarField('to')
+                    }}
+                  >
+                    <CalendarHighlight
+                      $day
+                      pointerEvents="none"
+                      $selected={date !== null && (date === draft.from || date === draft.to)}
+                      $inside={date !== null && date > draft.from && date < draft.to}
+                    >
+                      <AppText
+                        variant="label"
+                        style={{
+                          color:
+                            date === draft.from || date === draft.to
+                              ? theme.colors.surface.default
+                              : theme.colors.text.primary,
+                        }}
+                      >
+                        {date ? Number(date.slice(-2)) : ''}
+                      </AppText>
+                    </CalendarHighlight>
+                  </CalendarCell>
+                ))}
+              </CalendarGrid>
+            ) : (
+              <CalendarGrid>
+                {Array.from({ length: 12 }, (_, index) => {
+                  const value = calendarMode === 'year' ? yearPage + index : index + 1
+                  const selected = value === Number(calendarMode === 'year' ? month.slice(0, 4) : month.slice(5))
+                  return (
+                    <CalendarOption
+                      key={value}
+                      onPress={() => {
+                        setMonth(
+                          calendarMode === 'year'
+                            ? `${value}${month.slice(4)}`
+                            : `${month.slice(0, 4)}-${String(value).padStart(2, '0')}`,
+                        )
+                        setCalendarMode(calendarMode === 'year' ? 'month' : 'day')
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${value}${calendarMode === 'year' ? '年' : '月'}`}
+                      accessibilityState={{ selected }}
+                    >
+                      <CalendarHighlight pointerEvents="none" $selected={false} $inside={selected} />
+                      <AppText
+                        variant="label"
+                        style={{ color: selected ? theme.colors.brand.action : theme.colors.text.primary }}
+                      >
+                        {value}
+                        {calendarMode === 'month' ? '月' : ''}
+                      </AppText>
+                    </CalendarOption>
+                  )
+                })}
+              </CalendarGrid>
+            )}
+            {dateError && (
+              <AppText accessibilityRole="alert" variant="caption" style={{ color: theme.colors.feedback.error }}>
+                {messages.invalidRange}
+              </AppText>
+            )}
+            <Row>
+              <View style={{ flex: 1 }}>
+                <ActionButton label={messages.cancel} secondary onPress={onCancel} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <ActionButton label={messages.confirm} onPress={handleConfirm} />
+              </View>
+            </Row>
+          </ScrollView>
+        </Sheet>
+      </Scrim>
+    </Modal>
+  )
+}
