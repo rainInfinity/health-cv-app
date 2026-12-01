@@ -1,4 +1,4 @@
-/** 定义产品根栈、产品 Tab 与开发验证子栈的稳定路由契约。 */
+/** 定义产品根栈与底部产品 Tab 的稳定路由契约。 */
 
 import type { NavigatorScreenParams } from '@react-navigation/native'
 
@@ -25,24 +25,6 @@ export interface MeasurementRouteParams {
   target?: MeasurementTarget
 }
 
-/** 开发 Tab 内保留的原生验证页面栈。 */
-export type DevStackParamList = {
-  /** 可离线访问全部本地验证能力的入口。 */
-  Entry: undefined
-  /** 主动 PPG 原生验证页。 */
-  Acquisition: undefined
-  /** 前置相机实时 RPPG 验证页。 */
-  RPPG: undefined
-  /** 被动 RPPG 原生验证页。 */
-  PassiveCapture: undefined
-  /** 独立传感器验证页。 */
-  Sensors: undefined
-  /** 旧语言验证页，本版仅显示中文状态。 */
-  LanguageSettings: undefined
-  /** 统一弹窗与 Toast 的本地预览。 */
-  FeedbackPreview: undefined
-}
-
 /** 依次展示产品页并保留各自导航状态的底部 Tab。 */
 export type ProductTabParamList = {
   /** 健康摘要。 */
@@ -53,8 +35,6 @@ export type ProductTabParamList = {
   History: { metric?: Exclude<HealthMetric, 'faceHeartRate'>; day?: string; requestId?: string } | undefined
   /** 用户中心。 */
   User: undefined
-  /** 可独立返回的原生开发验证栈。 */
-  Dev: NavigatorScreenParams<DevStackParamList> | undefined
 }
 
 /** 开屏、引导和产品页面共用的单一根导航栈。 */

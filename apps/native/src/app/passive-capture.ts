@@ -1,8 +1,8 @@
-/** 组装独立本地模式和显式产品归属的被动采集客户端与真实页面状态。 */
+/** 组装产品被动采集客户端与真实页面状态。 */
 
 import { atom, computed, type ReadableAtom } from 'nanostores'
 import { createPassiveCaptureClient } from '@health-cv-app/acquisition'
-import type { PassiveCaptureConfig, PassiveCaptureSnapshot } from '@health-cv-app/acquisition'
+import type { PassiveCaptureSnapshot } from '@health-cv-app/acquisition'
 import { Linking } from 'react-native'
 import { updateActivities } from '@/app/updates/activity'
 import type { RPPGProductContext } from '@health-cv-app/acquisition'
@@ -139,11 +139,6 @@ export function enablePassiveCapture(
 /** 关闭同一服务并等待原生文件及资源收尾，不乐观翻转服务状态。 */
 export function disablePassiveCapture(): Promise<boolean> {
   return runPassiveCaptureCommand(() => passiveCaptureClient.disable(), false)
-}
-
-/** 开发配置也使用同一命令锁，不与授权、启停并发。 */
-export function setPassiveCaptureConfig(config: PassiveCaptureConfig): Promise<boolean> {
-  return runPassiveCaptureCommand(() => passiveCaptureClient.setConfig(config))
 }
 
 /** 显式打开系统设置；返回应用后只刷新快照，不自动启用。 */

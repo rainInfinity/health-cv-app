@@ -55,9 +55,7 @@ export function StartupScreen() {
       const destination = resolveStartupDestination(initialUrl, onboardingCompleted.get())
       if (destination === 'passive-capture') {
         navigation.replace('ProductTabs', {
-          screen: 'Dev',
-          initial: false,
-          params: { screen: 'PassiveCapture', initial: false },
+          screen: 'Features',
         })
       } else if (destination === 'onboarding') {
         navigation.replace('Onboarding')

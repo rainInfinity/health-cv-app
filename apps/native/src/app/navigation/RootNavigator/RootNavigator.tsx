@@ -44,7 +44,7 @@ function RegisterRouteScreen({ route }: NativeStackScreenProps<RootStackParamLis
   return <AuthScreen mode="register" initialUsername={route.params?.username} />
 }
 
-/** 以 Startup 为进程内首屏，并保留产品、设置和开发导航层级。 */
+/** 以 Startup 为进程内首屏，并保留产品与设置导航层级。 */
 export function RootNavigator() {
   const messages = useStore(navigationMessages)
   const navigationRef = useNavigationContainerRef<RootStackParamList>()

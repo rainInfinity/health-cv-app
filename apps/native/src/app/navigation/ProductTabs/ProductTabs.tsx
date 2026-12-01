@@ -1,9 +1,9 @@
-/** 提供健康、功能、历史、用户和开发五个底部入口。 */
+/** 提供健康、功能、趋势和我的四个底部入口。 */
 
 import { useStore } from '@nanostores/react'
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { Image, Pressable, Text, View } from 'react-native'
-import { Code2, ProductTabIcon } from '@/shared/graphics'
+import { ProductTabIcon } from '@/shared/graphics'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from 'styled-components/native'
 import { requestAcquisitionLeave } from '@/app/navigation/acquisitionNavigationGuard'
@@ -11,8 +11,6 @@ import { requestRPPGLeave } from '@/app/navigation/rppgNavigationGuard'
 import { productNavigationMessages } from '@/app/i18n/productNavigationMessages'
 import type { ProductTabParamList } from '@/app/navigation/types'
 import { OPERATION_PHOTOS } from '@/app/measurement/operationPhotos'
-import { PRODUCT_TAB_CONFIGURATION } from './config'
-import { DevNavigator } from '@/app/navigation/DevNavigator'
 import { HomeScreen } from '@/pages/home/HomeScreen'
 import { FeaturesScreen } from '@/pages/features/FeaturesScreen'
 import { HistoryScreen } from '@/pages/history/HistoryScreen'
@@ -49,7 +47,7 @@ export function ProductTabs() {
           {children}
         </View>
       )}
-      screenOptions={({ route }) => ({
+      screenOptions={{
         headerShown: false,
         // 取消平台按压波纹；选中色仍表示当前页面。
         tabBarButton: ({
@@ -60,11 +58,11 @@ export function ProductTabs() {
           pressOpacity: _pressOpacity,
           ...buttonProps
         }) => <Pressable {...buttonProps} />,
-        tabBarActiveTintColor: route.name === 'Dev' ? undefined : theme.colors.brand.primary,
-        tabBarInactiveTintColor: route.name === 'Dev' ? theme.colors.text.secondary : theme.colors.text.muted,
+        tabBarActiveTintColor: theme.colors.brand.primary,
+        tabBarInactiveTintColor: theme.colors.text.muted,
         tabBarLabelVisibilityMode: 'labeled',
         tabBarLabelPosition: 'below-icon',
-        tabBarLabel: route.name === 'Dev' ? undefined : ({ focused, children }) => (
+        tabBarLabel: ({ focused, children }) => (
           <Text
             style={{
               color: focused ? theme.colors.brand.primary : theme.colors.text.muted,
@@ -81,10 +79,9 @@ export function ProductTabs() {
           height: theme.icon.touchTarget + theme.spacing.md + insets.bottom,
         },
         tabBarLabelStyle: { fontSize: theme.typography.roles.caption.fontSize },
-      })}
+      }}
       screenListeners={({ route, navigation }) => ({
         tabPress: (event) => {
-          if (route.name === 'Dev') return
           if (requestRPPGLeave(() => navigation.navigate(route.name))) {
             event.preventDefault()
             return
@@ -138,16 +135,6 @@ export function ProductTabs() {
           ),
         }}
       />
-      {PRODUCT_TAB_CONFIGURATION.developerTabVisible && (
-        <Tab.Screen
-          name="Dev"
-          component={DevNavigator}
-          options={{
-            title: labels.dev,
-            tabBarIcon: ({ color, size }) => <Code2 color={color} size={size} />,
-          }}
-        />
-      )}
     </Tab.Navigator>
   )
 }

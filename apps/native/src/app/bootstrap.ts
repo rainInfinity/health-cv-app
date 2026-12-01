@@ -60,7 +60,7 @@ export function createAppServices(config: RuntimeConfig): AppServices {
 
 const runtimeConfig = readRuntimeConfig();
 
-/** 云端配置缺失时产品云端门控不可用，独立开发本地路径保持可用。 */
+/** 云端配置缺失时产品云端门控不可用。 */
 export const appServices = runtimeConfig ? createAppServices(runtimeConfig) : null;
 
 if (appServices) {

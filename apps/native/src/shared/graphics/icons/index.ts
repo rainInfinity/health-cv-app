@@ -11,7 +11,6 @@ export {
   CircleAlert,
   CircleCheck,
   CircleQuestionMark,
-  Code2,
   Eye,
   EyeOff,
   FileText,

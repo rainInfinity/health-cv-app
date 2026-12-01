@@ -20,8 +20,8 @@ test('中文资源命名空间和消息均为可用对象与字符串', () => {
 });
 
 const requiredKeys = {
-  'app/navigation': ['entry', 'entryDescription', 'active', 'passive', 'sensors', 'settings'],
-  'pages/navigation': ['health', 'features', 'history', 'user', 'dev'],
+  'app/navigation': ['login', 'register'],
+  'pages/navigation': ['health', 'features', 'history', 'user'],
   'pages/home': ['title', 'disclaimer', 'bloodPressureStatus', 'heartRate', 'respirationRate', 'oxygenSaturation'],
   'pages/features': ['title', 'disclaimer', 'fingertipInstructions', 'faceInstructions', 'riskInstructions'],
   'pages/history': ['chooseMetric', 'chooseDates', 'recentMeasurements', 'allRecords', 'recordDetail', 'emptyAssessments'],
@@ -31,7 +31,6 @@ const requiredKeys = {
   'pages/permissions': ['title', 'groupTitle', 'cameraLabel', 'sensorLabel', 'notificationLabel', 'backgroundLabel', 'statusUnknown', 'footnote'],
   'pages/about': ['title', 'brandName', 'versionPill', 'checkUpdateLabel', 'officialEmailLabel', 'termsTitle', 'privacyTitle', 'officialTeam'],
   'pages/startup': ['brand', 'slogan', 'stepOneTitle', 'stepTwoTitle', 'skip', 'finish', 'saveFailed'],
-  'pages/dev': ['feedback', 'modalPreviewLongMessage', 'toastSuccess', 'toastError', 'toastLoading', 'toastInformation', 'authFlowPreview', 'authFlowLoading', 'authFlowResult'],
   'pages/language-info': ['title', 'description', 'currentLanguage', 'simplifiedChinese', 'legacyPreference'],
   'shared/feedback': ['dismiss'],
 };
