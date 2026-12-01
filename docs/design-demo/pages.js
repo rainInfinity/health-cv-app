@@ -4,6 +4,9 @@ import { faceMeasurementPage } from './face-measurement.js';
 import { bloodPressureMeasurementPage, fingertipMeasurementPage } from './contact-measurement.js';
 import { fingertipResultsPage } from './fingertip-results.js';
 import { bloodPressureResultsPage } from './blood-pressure-results.js';
+import { profilePage, profileAccountPage, profileHealthPage } from './profile.js';
+import { permissionSettingsPage, feedbackPage, aboutPage, aboutTermsPage, aboutPrivacyPage } from './account-pages.js';
+import { historyRecordsPage } from './history-records.js';
 
 /** 登录和注册共享品牌组合，避免标志、名称或 Slogan 出现差异。 */
 const authBrand = `
@@ -22,6 +25,15 @@ export const pages = {
   'fingertip-results': fingertipResultsPage,
   'blood-pressure-measurement': bloodPressureMeasurementPage,
   'blood-pressure-results': bloodPressureResultsPage,
+  'history-records': historyRecordsPage,
+  profile: profilePage,
+  'profile-account': profileAccountPage,
+  'profile-health': profileHealthPage,
+  'permission-settings': permissionSettingsPage,
+  feedback: feedbackPage,
+  about: aboutPage,
+  'about-terms': aboutTermsPage,
+  'about-privacy': aboutPrivacyPage,
   desktop: `
 <div class="phone brand-desktop">
 <div class="status"><span>9:41</span><span class="system" aria-hidden="true">▮▮▮ ▰</span></div>
@@ -234,10 +246,11 @@ export const pages = {
 </div>
 <div class="navitem ">
 <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-<path d="M12 3a9 9 0 1 1-9 9H1V5l2.9 2.9A9 9 0 0 1 12 3Z"/>
-<path d="M12 7v5l3 2"/>
+<rect x="3" y="3" width="18" height="18" rx="4"/>
+<path d="m7 15 3.5-3.5 2.5 2.5L17 9.5"/>
+<path d="M14 9.5h3v3"/>
 </svg>
-<span>历史</span>
+<span>趋势</span>
 </div>
 <div class="navitem ">
 <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -308,10 +321,11 @@ ${[
 </div>
 <div class="navitem ">
 <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-<path d="M12 3a9 9 0 1 1-9 9H1V5l2.9 2.9A9 9 0 0 1 12 3Z"/>
-<path d="M12 7v5l3 2"/>
+<rect x="3" y="3" width="18" height="18" rx="4"/>
+<path d="m7 15 3.5-3.5 2.5 2.5L17 9.5"/>
+<path d="M14 9.5h3v3"/>
 </svg>
-<span>历史</span>
+<span>趋势</span>
 </div>
 <div class="navitem ">
 <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -323,7 +337,7 @@ ${[
 </nav>
 </div>
   `,
-  history: `
+  trends: `
 <div class="phone history">
 <div class="status">
 <span>9:41</span>
@@ -337,7 +351,7 @@ ${[
 </span>
 </div>
 <main class="content">
-<div class="hist-metric-picker" aria-label="历史指标">
+<div class="hist-metric-picker" aria-label="趋势指标">
 <button type="button" data-action="history-metric-step" data-offset="-1" aria-label="上一个指标"></button>
 <div class="hist-metric-select">
 <button type="button" id="history-metric" data-action="history-metric-menu" aria-label="选择健康指标" aria-haspopup="dialog" aria-expanded="false"><span data-history-metric-label>血压</span></button>
@@ -381,14 +395,14 @@ ${[
 <div class="navitem selected">
 <svg class="icon " viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <defs>
-<mask id="nav-history-hands" x="0" y="0" width="24" height="24" maskUnits="userSpaceOnUse">
+<mask id="nav-trends-line" x="0" y="0" width="24" height="24" maskUnits="userSpaceOnUse">
 <rect width="24" height="24" fill="white" stroke="none"/>
-<path d="M12 7v5l3 2" fill="none" stroke="black"/>
+<path d="m7 15 3.5-3.5 2.5 2.5L17 9.5M14 9.5h3v3" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 </mask>
 </defs>
-<path d="M12 3a9 9 0 1 1-9 9H1V5l2.9 2.9A9 9 0 0 1 12 3Z" mask="url(#nav-history-hands)"/>
+<rect x="3" y="3" width="18" height="18" rx="4" mask="url(#nav-trends-line)"/>
 </svg>
-<span>历史</span>
+<span>趋势</span>
 </div>
 <div class="navitem ">
 <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -443,13 +457,6 @@ ${[
 <section class="card menu">
 <div class="row">
 <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-<path d="M14 2H5v20h14V7Z M14 2v6h5M8 13h8M8 17h6"/>
-</svg>我的健康记录<svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-<path d="m9 6 6 6-6 6"/>
-</svg>
-</div>
-<div class="row">
-<svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <circle cx="12" cy="8" r="4"/>
 <path d="M4 21v-2a8 8 0 0 1 16 0v2"/>
 </svg>个人资料<svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -458,8 +465,16 @@ ${[
 </div>
 <div class="row">
 <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>
-</svg>通知设置<svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path d="M14 2H5v20h14V7Z M14 2v6h5M8 13h8M8 17h6"/>
+</svg>历史记录<svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path d="m9 6 6 6-6 6"/>
+</svg>
+</div>
+<div class="row">
+<svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path d="M12 3 4 7v5c0 5 8 9 8 9s8-4 8-9V7Z"/>
+<path d="m9 12 2 2 4-4"/>
+</svg>权限设置<svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <path d="m9 6 6 6-6 6"/>
 </svg>
 </div>
@@ -467,28 +482,28 @@ ${[
 <section class="card menu">
 <div class="row">
 <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-<path d="M12 3 3 7v5c0 5 9 10 9 10s9-5 9-10V7Z"/>
-<path d="m8 12 3 3 5-6"/>
-</svg>隐私与授权<svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<circle cx="12" cy="12" r="9"/>
+<path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>
+</svg>语言设置<small data-account-language>简体中文</small>
+<svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <path d="m9 6 6 6-6 6"/>
 </svg>
 </div>
 <div class="row">
 <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-<path d="M4 6h16M4 12h16M4 18h16"/>
-<circle cx="9" cy="6" r="2" fill="white"/>
-<circle cx="15" cy="12" r="2" fill="white"/>
-<circle cx="9" cy="18" r="2" fill="white"/>
-</svg>语言<small>简体中文</small>
-<svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/>
+<path d="M8 9h8M8 13h5"/>
+</svg>意见反馈<svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <path d="m9 6 6 6-6 6"/>
 </svg>
 </div>
 <div class="row">
 <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <circle cx="12" cy="12" r="9"/>
-<path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 5M12 17h.01"/>
-</svg>帮助与反馈<svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path d="M12 11v5"/>
+<circle cx="12" cy="8" r=".8" fill="currentColor" stroke="none"/>
+</svg>关于<small>v1.0.3</small>
+<svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <path d="m9 6 6 6-6 6"/>
 </svg>
 </div>
@@ -519,10 +534,11 @@ ${[
 </div>
 <div class="navitem ">
 <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-<path d="M12 3a9 9 0 1 1-9 9H1V5l2.9 2.9A9 9 0 0 1 12 3Z"/>
-<path d="M12 7v5l3 2"/>
+<rect x="3" y="3" width="18" height="18" rx="4"/>
+<path d="m7 15 3.5-3.5 2.5 2.5L17 9.5"/>
+<path d="M14 9.5h3v3"/>
 </svg>
-<span>历史</span>
+<span>趋势</span>
 </div>
 <div class="navitem selected">
 <svg class="icon " viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

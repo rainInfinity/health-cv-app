@@ -172,14 +172,14 @@ function historyState(root, state, patch) {
   if (state === 'failed') patch.attribute(root.querySelector('.hist-disclaimer'), 'hidden', '');
   const metric = root.querySelector('[data-history-metric-label]')?.textContent.trim() || '测量';
   patch.insert(panel, historyNotice({
-    title: state === 'failed' ? '历史数据获取失败' : `当前区间暂无${metric}记录`,
+    title: state === 'failed' ? '趋势数据获取失败' : `当前区间暂无${metric}记录`,
     failed: state === 'failed',
   }));
 }
 
-/** 挂载首页或历史页的数据状态；成功态不修改原有 DOM。 */
+/** 挂载首页或趋势页的数据状态；成功态不修改原有 DOM。 */
 export function applyDataState(root, { page, state }) {
-  if (state === 'success' || !states.has(state) || !['home', 'history'].includes(page)) return noop;
+  if (state === 'success' || !states.has(state) || !['home', 'trends'].includes(page)) return noop;
   const patch = changes();
   if (page === 'home') homeState(root, state, patch);
   else historyState(root, state, patch);

@@ -10,7 +10,7 @@ const result = {
   time: '2026年10月31日 08:30',
   /** 三项生命体征的固定读数、各自算法的信号质量分及解读；参考区间不驱动前端分级。 */
   vitals: [
-    { key: 'heart', label: '心率', value: 72, unit: '次/分', qualityScore: 92, reference: '60–80 次/分', status: '静息范围内', text: '心率反映每分钟心脏跳动的次数。本次静息心率处于常见成人参考范围。', advice: '建议在相近时间、安静休息后测量，结合多次记录观察变化。' },
+    { key: 'heart', label: '心率', value: 72, unit: '次/分', qualityScore: 92, reference: '60–100 次/分', status: '静息范围内', text: '心率反映每分钟心脏跳动的次数。本次静息心率处于常见成人参考范围。', advice: '建议在相近时间、安静休息后测量，结合多次记录观察变化。' },
     { key: 'breath', label: '呼吸率', value: 16, unit: '次/分', qualityScore: 86, reference: '12–20 次/分', status: '静息范围内', text: '呼吸率反映每分钟呼吸的次数。本次结果处于常见成人静息参考范围。', advice: '保持自然呼吸即可，不需要刻意深呼吸或憋气。' },
     { key: 'oxygen', label: '血氧饱和度', value: 98, unit: '%', qualityScore: 96, reference: '95–100%', status: '参考范围内', text: '血氧饱和度反映血液中血红蛋白与氧结合的比例。本次估计结果处于常见参考范围。', advice: '手指温度、移动和按压力度可能影响读数；如有不适，不应仅凭本次结果判断。' },
   ],
@@ -27,13 +27,90 @@ function metricIcon(key) {
 }
 
 
+/** 按历史记录同步时间、三项体征与糖尿病风险档位，未传入时沿用默认样例。 */
+function buildFingertipResult(override) {
+  if (!override) return result;
+  const heart = override.heart;
+  const breath = override.breath;
+  const oxygen = override.oxygen;
+  const riskLevel = override.riskLevel ?? result.riskLevel;
+  const heartStatus = heart < 60 ? '偏低' : heart > 100 ? '偏高' : '静息范围内';
+  const heartText = heart < 60
+    ? '心率反映每分钟心脏跳动的次数。本次心率低于常见成人静息参考范围。'
+    : heart > 100
+      ? '心率反映每分钟心脏跳动的次数。本次心率高于常见成人静息参考范围。'
+      : result.vitals[0].text;
+  const breathStatus = breath < 12 ? '偏低' : breath > 20 ? '偏高' : '静息范围内';
+  const breathText = breath < 12
+    ? '呼吸率反映每分钟呼吸的次数。本次呼吸率低于常见成人静息参考范围。'
+    : breath > 20
+      ? '呼吸率反映每分钟呼吸的次数。本次呼吸率高于常见成人静息参考范围。'
+      : result.vitals[1].text;
+  const oxygenStatus = oxygen < 95 ? '偏低' : '参考范围内';
+  const oxygenText = oxygen < 95
+    ? '血氧饱和度反映血液中血红蛋白与氧结合的比例。本次血氧估计结果低于常见参考范围。'
+    : result.vitals[2].text;
+  return {
+    ...result,
+    time: override.time,
+    vitals: [
+      { ...result.vitals[0], value: heart, status: heartStatus, text: heartText },
+      { ...result.vitals[1], value: breath, status: breathStatus, text: breathText },
+      { ...result.vitals[2], value: oxygen, status: oxygenStatus, text: oxygenText },
+    ],
+    riskLevel,
+  };
+}
+
 /** 简要结果与报告共用首页式四卡看板，读数与图形只维护一套。 */
-function metricDashboard() {
+function metricDashboard(data = result) {
   return `<section class="result-dashboard" aria-label="本次检测结果">
-    ${result.vitals.slice(0, 2).map((item) => `<div class="revised-metric result-metric-card">${qualityBadge(item.qualityScore)}<h3>${item.label}</h3><div class="result-card-body"><div class="result-card-reading"><strong>${item.value}</strong><span>${item.unit}</span></div><span class="result-card-art ${item.key}" aria-hidden="true">${metricIcon(item.key)}</span></div><div class="result-card-reference"><span>参考区间</span><span>${item.reference}</span></div></div>`).join('')}
-    <div class="revised-metric result-metric-card">${qualityBadge(result.vitals[2].qualityScore)}<h3>血氧饱和度</h3><div class="result-card-dial" data-result-dial aria-label="血氧饱和度 ${result.vitals[2].value}%" role="img"></div><div class="result-card-reference"><span>参考区间</span><span>${result.vitals[2].reference}</span></div></div>
-    <div class="revised-metric result-metric-card">${qualityBadge(result.riskQualityScore)}<h3>糖尿病风险</h3><div class="result-card-body"><strong class="result-card-risk">${formatRiskLevel(result.riskLevel)}</strong><span class="result-card-art risk" aria-hidden="true">${metricIcon('risk')}</span></div><div class="result-card-reference"><span>仅供参考</span></div></div>
+    ${data.vitals.slice(0, 2).map((item) => `<div class="revised-metric result-metric-card">${qualityBadge(item.qualityScore)}<h3>${item.label}</h3><div class="result-card-body"><div class="result-card-reading"><strong>${item.value}</strong><span>${item.unit}</span></div><span class="result-card-art ${item.key}" aria-hidden="true">${metricIcon(item.key)}</span></div><div class="result-card-reference"><span>参考区间</span><span>${item.reference}</span></div></div>`).join('')}
+    <div class="revised-metric result-metric-card">${qualityBadge(data.vitals[2].qualityScore)}<h3>血氧饱和度</h3><div class="result-card-dial" data-result-dial data-oxygen-value="${data.vitals[2].value}" aria-label="血氧饱和度 ${data.vitals[2].value}%" role="img"></div><div class="result-card-reference"><span>参考区间</span><span>${data.vitals[2].reference}</span></div></div>
+    <div class="revised-metric result-metric-card">${qualityBadge(data.riskQualityScore)}<h3>糖尿病风险</h3><div class="result-card-body"><strong class="result-card-risk">${formatRiskLevel(data.riskLevel)}</strong><span class="result-card-art risk" aria-hidden="true">${metricIcon('risk')}</span></div><div class="result-card-reference"><span>仅供参考</span></div></div>
   </section>`;
+}
+
+/** 渲染指尖详细结果页，支持按历史记录替换时间、读数及返回路由。 */
+function renderFingertipResultsPage(data, { backRoute = 'fingertip-measurement', backLabel = '返回本次检测结果' } = {}) {
+  const riskLabel = formatRiskLevel(data.riskLevel, false);
+  const riskSummary = data.riskLevel === 0
+    ? `本次筛查提示${riskLabel}，不表示没有糖尿病，也不是血糖检测结果。`
+    : `本次筛查提示${riskLabel}，不表示患有糖尿病，也不是血糖检测结果。`;
+  return `<div class="phone fingertip-results">
+  <div class="status"><span>9:41</span><span class="system" aria-hidden="true">▮▮▮ ▰</span></div>
+  <header class="guide-topbar result-topbar"><button type="button" class="guide-back" data-action="navigate" data-route="${backRoute}" aria-label="${backLabel}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><h1 tabindex="-1">详细结果</h1><img src="/brand-assets/xinmu-logo.svg" width="28" height="28" alt="心沐"></header>
+  <main class="result-report">
+    <header class="result-report-heading result-section-heading"><h2>结果总览</h2><time>${data.time}</time></header>
+    <p class="result-disclaimer">检测结果仅供健康管理参考，不能替代医学诊断。如有持续不适，请及时就医。</p>
+    ${metricDashboard(data)}
+    <p class="result-quality-note">指标右上角信号质量评分，满分100，分数越高，代表本次检测结果相对较准确。</p>
+    ${resultWaveCard('result-wave', '脉搏波')}
+    <section class="result-interpretations" aria-labelledby="result-interpretation-title"><div class="result-section-heading"><h2 id="result-interpretation-title">指标解读</h2><span>结合静息状态参考</span></div>
+      ${data.vitals.map((item) => `<article class="result-interpretation"><div class="result-interpretation-main"><div class="result-interpretation-identity"><h3>${item.label}</h3><span class="result-metric-icon ${item.key}">${metricIcon(item.key)}</span></div><div class="result-interpretation-content"><header><div class="result-interpretation-reading"><strong>${item.value}</strong><span>${item.unit}</span></div><span class="result-assessment">${item.status}</span></header><p>${item.text}</p></div></div><p class="result-advice">${item.advice}</p></article>`).join('')}
+      <article class="result-interpretation result-risk-interpretation"><div class="result-interpretation-main"><div class="result-interpretation-identity"><h3>糖尿病风险</h3><span class="result-metric-icon risk">${metricIcon('risk')}</span></div><div class="result-interpretation-content"><header><strong class="result-risk-reading">${riskLabel}</strong></header><p>${riskSummary}</p></div></div><div class="result-risk-guidance"><h4>如何看待这项结果</h4><p>风险评估用于健康管理参考。若有糖尿病家族史，或出现多饮、多尿、体重不明原因下降等情况，建议咨询医生，通过血糖或糖化血红蛋白等检查进一步评估。</p></div></article>
+    </section>
+  </main>
+</div>`;
+}
+
+/** 同步装配后的血氧半圆仪表读数与填充刻度（85–100%，共 15 格）。 */
+function syncResultOxygenDial(root) {
+  root.querySelectorAll('[data-result-dial][data-oxygen-value]:not([data-result-dial-empty])').forEach((slot) => {
+    const oxygen = Number(slot.dataset.oxygenValue);
+    const dial = slot.querySelector('.oxygen-dial');
+    if (!dial || !Number.isFinite(oxygen)) return;
+    const filled = Math.max(0, Math.min(15, Math.round(oxygen - 85)));
+    const color = oxygen >= 95 ? '#2BC7A0' : oxygen >= 90 ? '#FFD363' : '#DD5D7D';
+    const readingText = dial.querySelector('text');
+    if (readingText) readingText.textContent = String(oxygen);
+    dial.querySelectorAll('.dial-segment').forEach((segment, index) => {
+      const active = index < filled;
+      segment.dataset.filled = String(active);
+      segment.setAttribute('stroke', active ? color : '#E6E6E6');
+      segment.setAttribute('stroke-opacity', active ? '0.65' : '1');
+    });
+  });
 }
 
 
@@ -49,21 +126,7 @@ export const fingertipSummary = `<div class="finger-result-content" hidden>
 </div>`;
 
 /** 独立于检测页的报告路由，无检测计时、镜头和产品底栏。 */
-export const fingertipResultsPage = `<div class="phone fingertip-results">
-  <div class="status"><span>9:41</span><span class="system" aria-hidden="true">▮▮▮ ▰</span></div>
-  <header class="guide-topbar result-topbar"><button type="button" class="guide-back" data-action="navigate" data-route="fingertip-measurement" aria-label="返回本次检测结果"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><h1 tabindex="-1">详细结果</h1><img src="/brand-assets/xinmu-logo.svg" width="28" height="28" alt="心沐"></header>
-  <main class="result-report">
-    <header class="result-report-heading result-section-heading"><h2>结果总览</h2><time>${result.time}</time></header>
-    <p class="result-disclaimer">检测结果仅供健康管理参考，不能替代医学诊断。如有持续不适，请及时就医。</p>
-    ${metricDashboard()}
-    <p class="result-quality-note">指标右上角信号质量评分，满分100，分数越高，代表本次检测结果相对较准确。</p>
-    ${resultWaveCard('result-wave', '脉搏波')}
-    <section class="result-interpretations" aria-labelledby="result-interpretation-title"><div class="result-section-heading"><h2 id="result-interpretation-title">指标解读</h2><span>结合静息状态参考</span></div>
-      ${result.vitals.map((item) => `<article class="result-interpretation"><div class="result-interpretation-main"><div class="result-interpretation-identity"><h3>${item.label}</h3><span class="result-metric-icon ${item.key}">${metricIcon(item.key)}</span></div><div class="result-interpretation-content"><header><div class="result-interpretation-reading"><strong>${item.value}</strong><span>${item.unit}</span></div><span class="result-assessment">${item.status}</span></header><p>${item.text}</p></div></div><p class="result-advice">${item.advice}</p></article>`).join('')}
-      <article class="result-interpretation result-risk-interpretation"><div class="result-interpretation-main"><div class="result-interpretation-identity"><h3>糖尿病风险</h3><span class="result-metric-icon risk">${metricIcon('risk')}</span></div><div class="result-interpretation-content"><header><strong class="result-risk-reading">${formatRiskLevel(result.riskLevel, false)}</strong></header><p>本次筛查提示较低风险，不表示没有糖尿病，也不是血糖检测结果。</p></div></div><div class="result-risk-guidance"><h4>如何看待这项结果</h4><p>风险评估用于健康管理参考。若有糖尿病家族史，或出现多饮、多尿、体重不明原因下降等情况，建议咨询医生，通过血糖或糖化血红蛋白等检查进一步评估。</p></div></article>
-    </section>
-  </main>
-</div>`;
+export const fingertipResultsPage = renderFingertipResultsPage(result);
 
 /** 失败指标只清空结果；低质量变体保留固定质量样例，不推导拒绝阈值。 */
 function stateDashboard(previewState) {
@@ -100,9 +163,18 @@ function stateInterpretations(previewState) {
   </section>`;
 }
 
-/** 默认成功 HTML 保持不变，衍生状态不补造缺失结果。 */
-export function fingertipResultsForState(previewState = 'success') {
-  if (previewState === 'success') return fingertipResultsPage;
+/** 默认成功 HTML 保持不变，从趋势或历史记录进入时按所选记录同步时间与读数，衍生状态不补造缺失结果。 */
+export function fingertipResultsForState(previewState = 'success', recordOverride = null) {
+  if (previewState === 'success') {
+    if (!recordOverride) return fingertipResultsPage;
+    const returnRoute = recordOverride.returnRoute;
+    const backRoute = returnRoute === 'trends' || returnRoute === 'history-records' ? returnRoute : 'fingertip-measurement';
+    const backLabel = returnRoute === 'trends' ? '返回趋势' : returnRoute === 'history-records' ? '返回历史记录' : '返回本次检测结果';
+    return renderFingertipResultsPage(buildFingertipResult(recordOverride), {
+      backRoute,
+      backLabel,
+    });
+  }
   return resultReportForState(fingertipResultsPage, previewState, {
     measurementRoute: 'fingertip-measurement',
     overview: ['partial', 'partial-quality'].includes(previewState) ? stateDashboard(previewState) : '',
@@ -115,9 +187,10 @@ export function fingertipSummaryForState(previewState = 'success') {
   return resultSummaryForState(fingertipSummary, previewState, ['partial', 'partial-quality', 'failed', 'failed-quality'].includes(previewState) ? stateDashboard(previewState) : '');
 }
 
-/** 展示指尖处理后 PPG，离开报告时释放图表和交互。 */
+/** 展示指尖处理后 PPG 并同步血氧仪表刻度，离开报告时释放图表和交互。 */
 export function mountFingertipResults(root, { previewState = 'success' } = {}) {
   clearMissingResultDials(root);
+  syncResultOxygenDial(root);
   const card = root.querySelector('.result-wave-card:not([data-wave-state])');
   const dispose = ['success', 'partial', 'partial-quality'].includes(previewState) && card
     ? mountResultWave(card, processedPpgSamples, -.135, 1.212)

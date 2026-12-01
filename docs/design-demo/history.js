@@ -1,5 +1,5 @@
-/** 历史页的周期筛选、同源统计、趋势与逐条记录；不生成医学评估。 */
-import { dates, records } from './data.js';
+/** 趋势页的周期筛选、同源统计、趋势图与最近记录；不生成医学评估。 */
+import { dates, formatRiskLevel, records } from './data.js';
 import { escapeHtml, icon } from './ui.js';
 import { init, color as chartColor } from '/vendor/echarts.esm.min.js';
 
@@ -40,9 +40,68 @@ export function selectedIndices(from, to) {
   return dates.flatMap((date, index) => date >= from && date <= to ? [index] : []);
 }
 
-/** 从同一条样例取得所有分量，血压按收缩压、舒张压顺序展示。 */
+/** 从同一条样例取得所有分量；血压按收缩压、舒张压顺序展示，风险映射既定档位。 */
 export function reading(metricIndex, index) {
+  if (metricIndex === 4) return formatRiskLevel(records[4].values[0][index]);
   return records[metricIndex].values.map((series) => series[index]).join(' / ');
+}
+
+/** 采集方式与采集模式的独立展示标签文案及固定区分样式。 */
+const methodLabels = {
+  fingertip_chest: { text: '指尖＋胸口', tone: 'fingertip' },
+  fingertip: { text: '指尖', tone: 'fingertip' },
+  face: { text: '面部', tone: 'face' },
+};
+const modeLabels = {
+  active: { text: '主动', tone: 'active' },
+  passive: { text: '无扰', tone: 'passive' },
+};
+
+/** 取得单条记录的采集方式与采集模式元数据。 */
+export function recordSource(metricIndex, index) {
+  const metric = records[metricIndex];
+  return metric?.sources?.[index] ?? metric?.defaultSource ?? null;
+}
+
+/** 按来源元数据返回拆分为方式与模式的两个独立标签（颜色仅用于来源区分，不表达禁用状态）。 */
+export function labelsForSource(source) {
+  if (!source) return [];
+  const labels = [];
+  if (methodLabels[source.method]) labels.push(methodLabels[source.method]);
+  if (modeLabels[source.mode]) labels.push(modeLabels[source.mode]);
+  return labels;
+}
+
+/** 返回单条样例记录拆分为方式与模式的两个独立标签。 */
+export function recordLabels(metricIndex, index) {
+  return labelsForSource(recordSource(metricIndex, index));
+}
+
+/** 根据指标与来源判定单条记录点击后跳转的详细结果页；心率仅指尖主动可跳转。 */
+export function targetRouteForSource(metricIndex, source) {
+  if (metricIndex === 0) return 'blood-pressure-results';
+  if (metricIndex === 1) {
+    return source?.method === 'fingertip' && source?.mode === 'active' ? 'fingertip-results' : null;
+  }
+  return 'fingertip-results';
+}
+
+/** 判定单条趋势页记录点击后跳转的详细结果页；心率仅指尖主动可跳转。 */
+export function recordTargetRoute(metricIndex, index) {
+  const metric = records[metricIndex];
+  if (!metric?.values.length || !Number.isInteger(index) || index < 0 || index >= dates.length) return null;
+  return targetRouteForSource(metricIndex, recordSource(metricIndex, index));
+}
+
+/** 将 YYYY-MM-DD 与 HH:mm 格式化为与详细结果页一致的完整中文日期时间。 */
+export function formatDateTimeFull(date, time = '08:30') {
+  const [year, month, day] = date.split('-');
+  return `${Number(year)}年${Number(month)}月${Number(day)}日 ${time}`;
+}
+
+/** 将趋势页样例日期格式化为与详细结果页一致的完整中文日期时间。 */
+export function formatRecordFullTime(index) {
+  return formatDateTimeFull(dates[index], '08:30');
 }
 
 
@@ -58,11 +117,179 @@ function summary(metric, indices) {
   });
 }
 
-/** 统一主页面与全部记录的单条入口，读数保持中性、不附加医学判断。 */
-function recordRow(metricIndex, index) {
+/** 血压两项统计卡使用各自默认刻度，避免共用纵轴导致色段过窄。 */
+const statDomains = {
+  bp: [[90, 150], [60, 110]],
+};
+
+/** 各指标快速检测入口文案；心率支持面部与指尖两种方式。 */
+const quickMeasures = [
+  { label: '测一次血压', method: '指尖＋胸口' },
+  { label: '测一次心率', method: '面部或指尖' },
+  { label: '测一次呼吸率', method: '指尖检测' },
+  { label: '测一次血氧', method: '指尖检测' },
+  { label: '测一次糖尿病风险', method: '指尖检测' },
+];
+
+/** 按指标参考正常区间判定单值状态：偏低、正常或偏高。 */
+function readingStatus(value, range) {
+  if (!range) return 'normal';
+  if (range.lowBelow !== undefined && value < range.lowBelow) return 'low';
+  if (range.highAt !== undefined && value >= range.highAt) return 'high';
+  if (range.highAbove !== undefined && value > range.highAbove) return 'high';
+  return 'normal';
+}
+
+/** 按正常、偏低与偏高区间拆分 ECharts 分段着色配置；确保至少包含一个有限区间以兼容 ECharts 渐变映射。 */
+function visualMapPieces(range, domain, { low, normal, high }) {
+  if (!range) return [{ gte: domain[0], lte: domain.at(-1), color: normal }];
+  const pieces = [];
+  if (range.lowBelow !== undefined) pieces.push({ lt: range.lowBelow, color: low });
+  const normalPiece = { color: normal };
+  if (range.lowBelow !== undefined) normalPiece.gte = range.lowBelow;
+  if (range.highAt !== undefined) normalPiece.lt = range.highAt;
+  else if (range.highAbove !== undefined) normalPiece.lte = range.highAbove;
+  else normalPiece.lte = Math.max(domain.at(-1), (range.lowBelow ?? 0) + 1);
+  pieces.push(normalPiece);
+  if (range.highAt !== undefined) pieces.push({ gte: range.highAt, color: high });
+  else if (range.highAbove !== undefined) pieces.push({ gt: range.highAbove, color: high });
+  else pieces.push({ gt: normalPiece.lte, color: normal });
+  return pieces;
+}
+
+/** 按偏低／正常／偏高阈值生成单条平滑渐变背景，避免多段拼接错位与硬切。 */
+function rangeGradient(metric, part, index, barWidthPct) {
+  const range = metric.normalRanges?.[index];
+  const low = 'var(--accent-blue)';
+  const warm = 'color-mix(in srgb, var(--illustration-flash) 58%, var(--accent-rose))';
+  const high = 'var(--accent-rose)';
+  const single = metric.values.length === 1;
+  const normalStart = single ? 'var(--primary)' : (index ? 'var(--mint)' : 'var(--primary)');
+  const normalEnd = single ? 'var(--mint)' : normalStart;
+  const min = part.minimum;
+  const max = part.maximum;
+  const span = max - min;
+  if (!range || span <= 0) return normalStart === normalEnd ? normalStart : 'var(--gradient-button)';
+  const lowCut = range.lowBelow;
+  const highCut = range.highAt ?? range.highAbove;
+  if (lowCut !== undefined && max <= lowCut) return low;
+  if (highCut !== undefined && min >= highCut) return high;
+  const pLow = lowCut !== undefined && lowCut > min && lowCut < max ? ((lowCut - min) / span) * 100 : null;
+  const pHigh = highCut !== undefined && highCut > min && highCut < max ? ((highCut - min) / span) * 100 : null;
+  if (pLow === null && pHigh === null) {
+    return normalStart === normalEnd ? normalStart : 'var(--gradient-button)';
+  }
+  let half = Math.min(10, Math.max(3.5, (2 / Math.max(barWidthPct, 10)) * 100));
+  if (pLow !== null && pHigh !== null) half = Math.min(half, (pHigh - pLow) * .4);
+  const stops = [];
+  if (pLow !== null) {
+    const lowEnd = Math.max(0, pLow - half);
+    const normStart = Math.min(pHigh ?? 100, pLow + half);
+    stops.push(`${low} 0%`, `${low} ${lowEnd.toFixed(2)}%`, `${normalStart} ${normStart.toFixed(2)}%`);
+  } else {
+    stops.push(`${normalStart} 0%`);
+  }
+  if (pHigh !== null) {
+    const normEnd = Math.max(pLow ?? 0, pHigh - half);
+    const highStart = Math.min(100, pHigh + half);
+    stops.push(`${normalEnd} ${normEnd.toFixed(2)}%`, `${warm} ${pHigh.toFixed(2)}%`, `${high} ${highStart.toFixed(2)}%`, `${high} 100%`);
+  } else {
+    stops.push(`${normalEnd} 100%`);
+  }
+  return `linear-gradient(90deg, ${stops.join(', ')})`;
+}
+
+/** 计算范围条起止刻度；真实极值超出默认刻度时直接取真实极值作为端点。 */
+function meterBounds(metric, part, index) {
+  const base = statDomains[metric.key]?.[index] ?? [metric.domain[0], metric.domain.at(-1)];
+  return [Math.min(base[0], part.minimum), Math.max(base[1], part.maximum)];
+}
+
+/** 将数值映射到范围条起止刻度的百分比，供区间分布标尺定位。 */
+function domainRatio(value, domain) {
+  const start = domain[0];
+  const span = domain.at(-1) - start;
+  if (!Number.isFinite(span) || span <= 0) return 50;
+  return Math.min(100, Math.max(0, ((value - start) / span) * 100));
+}
+
+/** 按范围条刻度渲染区间分布、正常区间说明与平滑异常渐变着色。 */
+function rangeMeterMarkup(metric, part, index) {
+  const range = metric.normalRanges?.[index];
+  const bounds = meterBounds(metric, part, index);
+  const [scaleMin, scaleMax] = bounds;
+  const minPos = domainRatio(part.minimum, bounds);
+  const maxPos = domainRatio(part.maximum, bounds);
+  const avgPos = domainRatio(part.average, bounds);
+  const avgStatus = readingStatus(part.average, range);
+  const sameExtreme = part.minimum === part.maximum;
+  const barWidth = Math.max(0, maxPos - minPos);
+  const rangeText = sameExtreme
+    ? `${part.average}${metric.unit ? ` ${metric.unit}` : ''}`
+    : `${part.minimum}–${part.maximum}${metric.unit ? ` ${metric.unit}` : ''}`;
+  const normalNote = range?.label ? `（正常 ${range.label}）` : '';
+  const background = sameExtreme ? '' : rangeGradient(metric, part, index, barWidth);
+  return `
+        <div class="hist-range-meter">
+          <div class="hist-range-header"><span>区间分布<small>${normalNote}</small></span><strong>${rangeText}</strong></div>
+          <div class="hist-range-track" aria-hidden="true">
+            ${sameExtreme ? '' : `<span class="hist-range-fill" style="left:${minPos}%;width:${barWidth}%;background:${background}"></span>`}
+            <span class="hist-range-dot is-${avgStatus}" style="left:${avgPos}%"></span>
+          </div>
+          <div class="hist-range-scale" aria-hidden="true"><span>${scaleMin}</span><span>${scaleMax}</span></div>
+        </div>`;
+}
+
+/** 所有数值指标统计均采用全宽无卡片平铺（血压按收缩压、舒张压分两行），极值与范围条按异常区间着色。 */
+function statCardsMarkup(metric, statistics) {
+  const unit = metric.unit ? `<small> ${metric.unit}</small>` : '';
+  const singleClass = statistics.length === 1 ? ' hist-stat-card--single' : '';
+  return statistics.map((part, index) => {
+    const range = metric.normalRanges?.[index];
+    const maxStatus = readingStatus(part.maximum, range);
+    const minStatus = readingStatus(part.minimum, range);
+    return `
+      <article class="hist-stat-card${singleClass}">
+        <h3>平均${metric.labels[index]}</h3>
+        <div class="hist-dual-main">
+          <div class="hist-average"><b>${part.average}</b><small>${metric.unit}</small></div>
+          <div class="hist-compact-extremes">
+            <span aria-label="最高 ${part.maximum} ${metric.unit}"><span class="hist-extreme-mark is-${maxStatus}" aria-hidden="true">▲</span><span>${part.maximum}${unit}</span></span>
+            <span aria-label="最低 ${part.minimum} ${metric.unit}"><span class="hist-extreme-mark is-${minStatus}" aria-hidden="true">▼</span><span>${part.minimum}${unit}</span></span>
+          </div>
+        </div>${rangeMeterMarkup(metric, part, index)}
+      </article>`;
+  }).join('');
+}
+
+/** 统一趋势页与历史记录页的单条记录卡片渲染；不可跳转的心率记录保持静态展示，数值中性对齐。 */
+export function renderRecordRow({ metricIndex, date, time = '08:30', readingText, source, action = 'record', datasetAttr = 'data-index', datasetValue = '', showYear = false }) {
   const metric = records[metricIndex];
-  const [, month, day] = dates[index].split('-');
-  return `<button type="button" class="record-row" data-action="record" data-index="${index}"><span class="record-date">${Number(month)}月${Number(day)}日<small>08:30</small></span><span class="record-reading"><strong>${reading(metricIndex, index)}</strong><small>${metric.unit}</small></span>${icon('chevron')}</button>`;
+  const [year, month, day] = date.split('-');
+  const dateLabel = showYear ? `${Number(year)}年${Number(month)}月${Number(day)}日` : `${Number(month)}月${Number(day)}日`;
+  const target = targetRouteForSource(metricIndex, source);
+  const labels = labelsForSource(source);
+  const tagsMarkup = labels.length
+    ? `<span class="record-tags">${labels.map((label) => `<span class="record-tag is-${label.tone}">${escapeHtml(label.text)}</span>`).join('')}</span>`
+    : '';
+  const readingMarkup = `<span class="record-reading"><strong${metricIndex === 4 ? ' class="record-risk-value"' : ''}>${escapeHtml(readingText)}</strong>${metric.unit ? `<small>${metric.unit}</small>` : ''}</span>`;
+  const inner = `<span class="record-date"><span>${dateLabel}</span><span class="record-meta"><small>${escapeHtml(time)}</small>${tagsMarkup}</span></span>${readingMarkup}${target ? icon('chevron') : '<span class="record-chevron-spacer" aria-hidden="true"></span>'}`;
+  if (!target) return `<div class="record-row is-static">${inner}</div>`;
+  return `<button type="button" class="record-row" data-action="${action}" ${datasetAttr}="${escapeHtml(datasetValue)}">${inner}</button>`;
+}
+
+/** 渲染趋势页最近记录单行。 */
+function recordRow(metricIndex, index) {
+  return renderRecordRow({
+    metricIndex,
+    date: dates[index],
+    time: '08:30',
+    readingText: reading(metricIndex, index),
+    source: recordSource(metricIndex, index),
+    action: 'record',
+    datasetAttr: 'data-index',
+    datasetValue: String(index),
+  });
 }
 
 /** 以日历时钟显示图表日期；固定样例的测量时刻为 08:30。 */
@@ -72,11 +299,17 @@ function chartDate(value, timeOnly = false) {
   return timeOnly ? time : `${date.getUTCMonth() + 1}月${date.getUTCDate()}日 ${time}`;
 }
 
-/** 按实际日期绘制平滑趋势和渐变面积；平滑仅影响连线，不改写读数或补零。 */
+/** 按实际日期绘制平滑趋势、渐变面积、均值虚线与异常分段着色；平滑仅影响连线，不改写读数或补零。 */
 function chartOptions({ metric, indices, times, from, to, statistics }, plot) {
   const styles = getComputedStyle(plot);
   const color = (name) => styles.getPropertyValue(name).trim();
   const day = 86_400_000;
+  const singleSeries = metric.values.length === 1;
+  const lowColor = color('--accent-blue');
+  const highColor = color('--accent-rose');
+  const highTextColor = color('--accent-rose-muted');
+  const statusColor = (status, normal) => status === 'high' ? highColor : status === 'low' ? lowColor : normal;
+  const statusTextColor = (status, normal) => status === 'high' ? highTextColor : status === 'low' ? lowColor : normal;
   return {
     animation: true,
     animationDuration: 350,
@@ -85,8 +318,19 @@ function chartOptions({ metric, indices, times, from, to, statistics }, plot) {
     animationEasingUpdate: 'cubicOut',
     useUTC: true,
     textStyle: { fontFamily: styles.fontFamily },
-    grid: { left: 0, right: 32, top: 52, bottom: 28 },
+    grid: { left: 0, right: 28, top: singleSeries ? 46 : 52, bottom: 28 },
     legend: { show: false, data: metric.labels, selected: Object.fromEntries(metric.labels.map((label) => [label, true])) },
+    visualMap: metric.values.map((_, index) => ({
+      show: false,
+      type: 'piecewise',
+      seriesIndex: index,
+      dimension: 1,
+      pieces: visualMapPieces(metric.normalRanges?.[index], metric.domain, {
+        low: lowColor,
+        normal: color(index ? '--mint' : '--primary'),
+        high: highColor,
+      }),
+    })),
     tooltip: {
       trigger: 'axis', triggerOn: 'none', confine: true,
       renderMode: 'html', className: 'history-chart-tooltip', transitionDuration: 0,
@@ -111,44 +355,80 @@ function chartOptions({ metric, indices, times, from, to, statistics }, plot) {
       type: 'value', position: 'right', min: metric.domain[0], max: metric.domain.at(-1),
       interval: (metric.domain.at(-1) - metric.domain[0]) / (metric.domain.length - 1),
       axisLine: { show: false }, axisTick: { show: false },
-      axisLabel: { color: color('--muted'), fontSize: 12 },
+      axisLabel: { color: color('--muted'), fontSize: 12, margin: 6 },
       splitLine: { lineStyle: { color: color('--border'), type: 'dashed' } },
     },
     series: metric.values.map((values, index) => {
       const seriesColor = color(index ? '--mint' : '--primary');
-      const { minimum, maximum } = statistics[index];
+      const range = metric.normalRanges?.[index];
+      const { average, minimum, maximum } = statistics[index];
+      const avgStatus = readingStatus(average, range);
+      const maxStatus = readingStatus(maximum, range);
+      const minStatus = readingStatus(minimum, range);
+      const avgLineColor = statusColor(avgStatus, singleSeries ? color('--action') : seriesColor);
+      const avgLabelColor = statusTextColor(avgStatus, singleSeries ? color('--action') : (index ? '#1D9B7B' : color('--action')));
       const labelAlign = (value) => {
         const position = indices.findIndex((sample) => values[sample] === value);
         return position === 0 ? 'left' : position >= indices.length - 2 ? 'right' : 'center';
       };
       return {
         id: `history-${index}`, name: metric.labels[index], type: 'line',
-        data: indices.map((position, sample) => [times[sample], values[position]]),
+        data: indices.map((position, sample) => {
+          const val = values[position];
+          const pointColor = statusColor(readingStatus(val, range), seriesColor);
+          return {
+            value: [times[sample], val],
+            itemStyle: { color: color('--surface'), borderWidth: 2, borderColor: pointColor },
+            emphasis: { itemStyle: { color: color('--surface'), borderColor: pointColor } },
+          };
+        }),
         showSymbol: false, symbol: 'circle', symbolSize: 7, smooth: .3, smoothMonotone: 'x', connectNulls: false,
-        lineStyle: { width: 2.5, type: index ? 'dashed' : 'solid', color: seriesColor },
+        lineStyle: { width: 2.5, type: index ? 'dashed' : 'solid' },
         markPoint: {
           symbolSize: 0, silent: true,
           label: {
             show: true, color: color('--secondary'), fontSize: 11, distance: 6,
             backgroundColor: chartColor.modifyAlpha(color('--surface'), .9), padding: [3, 5], borderRadius: 5,
-            rich: { icon: { color: seriesColor, fontSize: 10 } },
+            rich: {
+              normal: { color: seriesColor, fontSize: 10 },
+              low: { color: lowColor, fontSize: 10 },
+              high: { color: highColor, fontSize: 10 },
+            },
           },
           data: minimum === maximum
-            ? [{ type: 'max', name: '最高 / 最低', label: { formatter: '{icon|▲▼} {c}', position: 'top', align: labelAlign(maximum) } }]
+            ? [{ type: 'max', name: '最高 / 最低', label: { formatter: `{${maxStatus}|▲▼} {c}`, position: 'top', align: labelAlign(maximum) } }]
             : [
-              { type: 'max', name: '最高', label: { formatter: '{icon|▲} {c}', position: 'top', align: labelAlign(maximum) } },
-              { type: 'min', name: '最低', label: { formatter: '{icon|▼} {c}', position: 'bottom', align: labelAlign(minimum) } },
+              { type: 'max', name: '最高', label: { formatter: `{${maxStatus}|▲} {c}`, position: 'top', align: labelAlign(maximum) } },
+              { type: 'min', name: '最低', label: { formatter: `{${minStatus}|▼} {c}`, position: 'bottom', align: labelAlign(minimum) } },
             ],
         },
+        markLine: {
+          silent: true,
+          symbol: ['none', 'none'],
+          animation: false,
+          lineStyle: { color: chartColor.modifyAlpha(avgLineColor, .52), width: 1.5, type: 'dashed' },
+          label: {
+            show: true,
+            position: 'insideStartTop',
+            distance: 4,
+            formatter: `均值 ${average}`,
+            color: avgLabelColor,
+            fontSize: 11,
+            backgroundColor: chartColor.modifyAlpha(color('--surface'), .88),
+            padding: [2, 6],
+            borderRadius: 4,
+          },
+          data: [{ yAxis: average }],
+        },
         areaStyle: {
-          origin: 'start', opacity: .28,
+          origin: 'start', opacity: .22,
           color: {
             type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
             colorStops: [{ offset: 0, color: seriesColor }, { offset: 1, color: chartColor.modifyAlpha(seriesColor, 0) }],
           },
         },
         itemStyle: { color: color('--surface'), borderWidth: 2, borderColor: seriesColor },
-        emphasis: { scale: 1.5, itemStyle: { color: color('--surface'), borderColor: seriesColor } },
+        emphasis: { scale: 1.5 },
       };
     }),
   };
@@ -158,8 +438,8 @@ function chartOptions({ metric, indices, times, from, to, statistics }, plot) {
 export function mountHistoryPanel(panel) {
   panel.innerHTML = `
     <section class="hist-trend">
-      <div class="hist-trend-heading"><h2></h2><span></span></div>
       <div class="hist-chart-stage">
+        <h2 class="hist-chart-title"></h2>
         <div class="hist-chart" role="img"></div>
         <div class="hist-legend" role="group" aria-label="显示或隐藏趋势曲线"></div>
       </div>
@@ -168,12 +448,20 @@ export function mountHistoryPanel(panel) {
       </div>
     </section>
     <div class="hist-stat-cards" role="group" aria-label="当前区间平均数据"></div>
-    <div class="records-title"><h3></h3><button type="button" data-action="all-records">查看全部 ${icon('chevron')}</button></div>
+    <button type="button" class="hist-quick-measure" data-action="history-quick-measure">
+      <span class="hist-quick-measure-copy"><strong></strong><small></small></span>
+      <span class="hist-quick-measure-action">立即检测 ${icon('arrow')}</span>
+    </button>
+    <div class="records-title"><div class="records-heading"><h3></h3><span class="records-count"></span></div><button type="button" data-action="all-records">查看全部 ${icon('chevron')}</button></div>
     <ul class="history-records"></ul><div class="history-records-empty" hidden></div>`;
+  const trendSection = panel.querySelector('.hist-trend');
   const stage = panel.querySelector('.hist-chart-stage');
+  const chartTitle = panel.querySelector('.hist-chart-title');
   const plot = panel.querySelector('.hist-chart');
   const legend = panel.querySelector('.hist-legend');
   const statisticsCards = panel.querySelector('.hist-stat-cards');
+  const quickMeasure = panel.querySelector('.hist-quick-measure');
+  const recordsCount = panel.querySelector('.records-count');
   let chart;
   let current;
   /** 手势只选择记录，不改变坐标范围；松手后保留最后一条。 */
@@ -194,7 +482,7 @@ export function mountHistoryPanel(panel) {
       });
     }
     chart.resize();
-    chart.setOption(chartOptions(current, plot), { replaceMerge: ['series'] });
+    chart.setOption(chartOptions(current, plot), { replaceMerge: ['series', 'visualMap'] });
   }
 
   /** 图例只改变曲线可见性，区间统计与记录不随显隐变化。 */
@@ -206,7 +494,10 @@ export function mountHistoryPanel(panel) {
   /** 按横向坐标查找最近实际记录，只在跨过记录位置时更新提示。 */
   function showReading(clientX) {
     if (!chart || !current?.indices.length) return;
-    const seriesIndex = [...legend.querySelectorAll('button')].findIndex((button) => button.getAttribute('aria-pressed') === 'true');
+    const legendButtons = [...legend.querySelectorAll('button')];
+    const seriesIndex = legendButtons.length
+      ? legendButtons.findIndex((button) => button.getAttribute('aria-pressed') === 'true')
+      : 0;
     if (seriesIndex < 0) return;
     const timestamp = chart.convertFromPixel({ xAxisIndex: 0 }, clientX - plot.getBoundingClientRect().left);
     if (!Number.isFinite(timestamp)) return;
@@ -252,41 +543,44 @@ export function mountHistoryPanel(panel) {
   /** 统计、图表和记录从同一组区间下标派生，保持画布节点不变。 */
   function update({ metricIndex, from, to }) {
     const metric = records[metricIndex];
+    const isRisk = metricIndex === 4;
     const indices = metric.values.length ? selectedIndices(from, to) : [];
     const available = indices.length > 0;
-    const statistics = available ? summary(metric, indices) : [];
-    const emptyMessage = metricIndex === 4 ? '暂无评估记录' : '这个区间还没有测量记录';
+    const recentIndices = indices.slice(-20).reverse();
+    const statistics = !isRisk && available ? summary(metric, indices) : [];
+    const emptyMessage = isRisk ? '暂无评估记录' : '这个区间还没有测量记录';
+    const quick = quickMeasures[metricIndex] ?? quickMeasures[0];
     current = { metric, indices, times: indices.map((position) => calendarDate(dates[position]).getTime() + 8.5 * 3_600_000), from, to, statistics };
     pointer = undefined;
     lastPoint = null;
-    panel.querySelector('.hist-trend-heading h2').textContent = metricIndex === 4 ? '评估记录' : `${metricIndex === 2 ? '呼吸率' : metric.name}趋势`;
-    panel.querySelector('.hist-trend-heading > span').textContent = `${indices.length} 条记录`;
-    statisticsCards.hidden = !available;
-    statisticsCards.innerHTML = statistics.map((part, index) => `
-      <article class="hist-stat-card">
-        <h3>平均${metric.labels[index]}</h3>
-        <div class="hist-average"><b>${part.average}</b><small>${metric.unit}</small></div>
-        <dl class="hist-extremes">
-          <div><dt><span class="hist-extreme-mark" aria-hidden="true">▲</span>最高</dt><dd>${part.maximum}<small>${metric.unit}</small></dd></div>
-          <div><dt><span class="hist-extreme-mark" aria-hidden="true">▼</span>最低</dt><dd>${part.minimum}<small>${metric.unit}</small></dd></div>
-        </dl>
-      </article>`).join('');
-    panel.querySelector('.empty-history').hidden = available;
+    trendSection.hidden = isRisk;
+    chartTitle.textContent = isRisk ? '' : `${metricIndex === 2 ? '呼吸率' : metric.name}趋势`;
+    statisticsCards.hidden = isRisk || !available;
+    statisticsCards.innerHTML = !isRisk && available ? statCardsMarkup(metric, statistics) : '';
+    quickMeasure.querySelector('strong').textContent = quick.label;
+    quickMeasure.querySelector('small').textContent = quick.method;
+    panel.querySelector('.empty-history').hidden = isRisk || available;
     panel.querySelector('.empty-history strong').textContent = emptyMessage;
-    panel.querySelector('.hist-empty-hint').textContent = metricIndex === 4 ? '完成评估后，可在这里回看结果' : '试试其他日期，或完成一次检测';
-    stage.hidden = !available;
+    panel.querySelector('.hist-empty-hint').textContent = '试试其他日期，或完成一次检测';
+    stage.hidden = isRisk || !available;
     plot.setAttribute('aria-label', `${metric.title}，${from}至${to}，${indices.length}条记录趋势，具体数值见下方测量记录`);
-    legend.innerHTML = available ? metric.labels.map((label, index) => `<button type="button" data-series="${index}" aria-pressed="true">${label}</button>`).join('') : '';
-    panel.querySelector('.records-title h3').textContent = metricIndex === 4 ? '最近评估记录' : '最近测量记录';
+    const showLegend = !isRisk && available && metric.labels.length > 1;
+    legend.hidden = !showLegend;
+    legend.innerHTML = showLegend ? metric.labels.map((label, index) => `<button type="button" data-series="${index}" aria-pressed="true">${label}</button>`).join('') : '';
+    panel.querySelector('.records-title h3').textContent = isRisk ? '最近评估记录' : '最近测量记录';
+    recordsCount.hidden = !available;
+    recordsCount.textContent = available ? `最近${recentIndices.length}条、共${indices.length}条` : '';
     panel.querySelector('[data-action="all-records"]').disabled = !available;
     const list = panel.querySelector('.history-records');
     list.hidden = !available;
-    list.innerHTML = indices.slice(-10).reverse().map((index) => `<li>${recordRow(metricIndex, index)}</li>`).join('');
+    list.classList.toggle('is-scrollable', recentIndices.length > 5);
+    list.innerHTML = recentIndices.map((index) => `<li>${recordRow(metricIndex, index)}</li>`).join('');
+    list.scrollTop = 0;
     const emptyRecords = panel.querySelector('.history-records-empty');
     emptyRecords.hidden = available;
     emptyRecords.textContent = emptyMessage;
     chart?.dispatchAction({ type: 'hideTip' });
-    if (available) renderChart();
+    if (!isRisk && available) renderChart();
     else chart?.clear();
   }
 
@@ -317,12 +611,4 @@ export function mountHistoryPanel(panel) {
   }
 
   return { update, dispose };
-}
-
-/** 展示当前指标与区间的完整倒序列表，复用主页面的记录详情入口。 */
-export function allRecords({ metricIndex, from, to }) {
-  const metric = records[metricIndex];
-  const indices = metric.values.length ? selectedIndices(from, to).reverse() : [];
-  if (!indices.length) return '<p>此期间暂无记录。</p>';
-  return `<p class="scope-note">${escapeHtml(rangeLabel(from, to))}，共 ${indices.length} 条记录</p><ul class="history-records">${indices.map((index) => `<li>${recordRow(metricIndex, index)}</li>`).join('')}</ul>`;
 }

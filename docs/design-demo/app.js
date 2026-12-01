@@ -1,11 +1,13 @@
 /** 驱动离线交互演示；不请求后端，不调用设备权限，不保存密码。 */
 import { pages } from './pages.js';
 import { dates, records, routes } from './data.js';
-import { allRecords, mountHistoryPanel, reading, initialHistory, periodRange, rangeLabel } from './history.js';
+import { formatRecordFullTime, mountHistoryPanel, recordTargetRoute, initialHistory, periodRange, rangeLabel } from './history.js';
+import { buildEntryResultOverride, entryTargetRoute, findHistoryRecordEntry, initialHistoryRecords, renderHistoryRecordsView } from './history-records.js';
 import { mountHistoryDatePicker } from './history-date-picker.js';
 import { mountSelectionSheet } from './selection-sheet.js';
 import { escapeHtml, icon, loadingIcon } from './ui.js';
-import { initialProfile, profileFields, createProfilePatch, applyProfilePatch } from './profile.js';
+import { initialProfile, mountProfileOverview, mountProfileAccountEdit, mountProfileHealthEdit, renderAvatarGraphic, avatarTone, createProfilePatch, applyProfilePatch } from './profile.js';
+import { mountPermissionSettings, openLanguagePickerSheet, languageLabel, initialFeedbackHistory, mountFeedbackPage, mountAboutPage, mountAboutTermsPage, mountAboutPrivacyPage } from './account-pages.js';
 import { mountFaceMeasurement } from './face-measurement.js';
 import { mountContactMeasurement } from './contact-measurement.js';
 import { mountFingertipResults, fingertipResultsForState } from './fingertip-results.js';
@@ -42,11 +44,19 @@ let measurementTarget = null;
 let disposeMeasurement;
 /** 历史页持有独立图表实例，筛选复用、离页释放。 */
 let historyPanel;
+/** 从历史记录跳转至详细结果页时保留选中记录及返回路由，离页即清除。 */
+let historyResultContext = null;
 /** 状态预览独立于样例数据，离页撤销局部展示及模拟重试。 */
 let activePreview;
 let disposeDataState;
 let previewRetryTimer;
 let pendingPreviewRetry;
+/** 个人资料独立页持有滚轮与日历事件，离页释放。 */
+let disposeProfile;
+/** 权限设置、意见反馈与关于页持有局部交互，离页释放。 */
+let disposeAccountSubpage;
+/** 关于页检查更新短暂加载计时，离页取消。 */
+let checkUpdateTimer;
 /** 更新下载可在收起后继续演示，切页时释放独立计时与事件。 */
 let disposeUpdatePreview;
 /** 历史菜单及相邻指标入口共用同一组可见名称。 */
@@ -56,17 +66,29 @@ const historyMetricOptions = ['血压', '心率', '呼吸率', '血氧饱和度'
 const state = {
   user: '',
   pendingUsername: '',
+  avatar: 'default',
+  /** 裁剪后的自定义头像 data URL；仅当前标签页有效，重置时清空。 */
+  customAvatar: null,
+  /** 最近一次上传的自定义头像原图 data URL，便于重新进入弹窗时继续微调裁剪。 */
+  customAvatarSource: null,
+  passwordUpdated: false,
   profile: initialProfile(),
-  notifications: false,
-  /** 无扰心率检测与隐私设置共用的被动测量开关；仅当前标签页有效。 */
+  /** 功能页无扰心率检测开关；仅当前标签页有效。 */
   passivePreference: false,
-  feedback: '',
+  /** 语言设置偏好；当前仅简体中文。 */
+  language: 'zh-CN',
+  /** 意见反馈草稿；仅当前标签页有效。 */
+  feedbackDraft: { category: 'suggestion', contact: '', content: '' },
+  /** 历史意见反馈及单条官方回复演示数据；仅当前标签页有效。 */
+  feedbackHistory: initialFeedbackHistory(),
   /** 按测量方式记录说明页跳过偏好；仅当前标签页有效。 */
   skippedMeasurementGuides: new Set(),
   /** 血压贴胸指导独立跳过偏好；仅当前标签页有效，确认后保存。 */
   skippedChestPlacementGuide: false,
-  /** 历史指标、周期与日期边界；切页保留，刷新清除。 */
+  /** 趋势页指标、周期与日期边界；切页保留，刷新清除。 */
   history: initialHistory(),
+  /** 独立历史记录页指标、日期区间、页码与返回路由；切页保留，刷新清除。 */
+  historyRecords: initialHistoryRecords(),
   /** 仅在检测页与本轮详细结果间保留完成状态，离开该流程即清除。 */
   fingertipCompleted: false,
   /** 血压只在自身检测与报告之间保留完成状态，与指尖轮次隔离。 */
@@ -79,6 +101,9 @@ const stateViews = {
   'home-logged-in': { route: 'home', loggedIn: true },
   'account-guest': { route: 'account', loggedIn: false },
   'account-logged-in': { route: 'account', loggedIn: true },
+  profile: { route: 'profile', loggedIn: true },
+  'profile-account': { route: 'profile-account', loggedIn: true },
+  'profile-health': { route: 'profile-health', loggedIn: true },
   ...statePreviews,
   ...updatePreviews,
 };
@@ -221,7 +246,7 @@ function requestPassivePreference(input) {
   syncPassivePreference();
   if (passiveConfirmation || pendingPassiveAction || enabled === state.passivePreference) return;
   if (!enabled) return startPassiveAction(false);
-  const confirmation = { fromPrivacy: sheetContent.contains(input) };
+  const confirmation = {};
   passiveConfirmation = confirmation;
   syncPassivePreference();
   openSheet('确认后台运行设置', '<p>部分厂商系统会限制应用在后台运行。荣耀设备请到“设置 > 应用 > 本应用 > 耗电详情 > 启动管理”，关闭“自动管理”并打开“允许后台活动”；无需开放“允许自启动”或“允许关联启动”。此项是厂商设置，不是 Android 运行时权限，应用无法自动检查或授予。打开设置并完成操作后，请返回应用再次点击启用，并选择“已设置／不适用，继续”；此设备没有该设置时可直接继续。</p><button type="button" class="cta" data-action="passive-enable-confirm">已设置／不适用，继续</button><button type="button" class="sheet-secondary" data-action="passive-open-settings">打开应用设置</button><button type="button" class="sheet-secondary" data-action="close-sheet">取消</button>', {
@@ -245,7 +270,9 @@ function openSheet(title, html, { confirmOnly = false, layout = 'default', onClo
   sheet.dataset.confirmOnly = String(confirmOnly);
   sheet.dataset.layout = layout;
   const closeButton = sheet.querySelector('.sheet-close');
-  closeButton.hidden = confirmOnly || layout === 'calendar' || layout === 'selection';
+  const isBottomSheet = layout === 'selection' || layout === 'wheel';
+  const isCustomHeaderDialog = layout === 'calendar' || layout === 'avatar-crop';
+  closeButton.hidden = confirmOnly || isCustomHeaderDialog || isBottomSheet;
   document.querySelector('#sheet-title').textContent = title;
   sheetContent.innerHTML = html;
   app.inert = true;
@@ -256,11 +283,11 @@ function openSheet(title, html, { confirmOnly = false, layout = 'default', onClo
     [{ opacity: openingOpacity }, { opacity: 1 }],
     { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200, easing: 'ease-out' },
   );
-  if (layout === 'selection') sheetSlideAnimation = sheet.animate(
+  if (isBottomSheet) sheetSlideAnimation = sheet.animate(
     [{ transform: 'translateY(100%)' }, { transform: 'translateY(0)' }],
     { duration: 280, easing: 'cubic-bezier(.22,1,.36,1)' },
   );
-  (confirmOnly || layout === 'calendar' || layout === 'selection' ? sheetContent.querySelector('button') : closeButton)?.focus();
+  (confirmOnly || isCustomHeaderDialog || isBottomSheet ? sheetContent.querySelector('button') : closeButton)?.focus();
 }
 
 /** 淡出完成后才隐藏弹层并恢复焦点；重新打开时取消旧的关闭动画。 */
@@ -271,7 +298,7 @@ function closeSheet() {
   const opacity = getComputedStyle(sheetOverlay).opacity;
   sheetAnimation?.cancel();
   sheetClosing = true;
-  const selection = sheet.dataset.layout === 'selection';
+  const selection = sheet.dataset.layout === 'selection' || sheet.dataset.layout === 'wheel';
   if (selection) {
     const transform = getComputedStyle(sheet).transform;
     sheetSlideAnimation?.cancel();
@@ -305,8 +332,14 @@ function navigate(route) {
 
 /** 基础页面与每页导航均由同一路由源生成。 */
 function render() {
+  clearTimeout(checkUpdateTimer);
+  checkUpdateTimer = null;
   disposeUpdatePreview?.();
   disposeUpdatePreview = null;
+  disposeAccountSubpage?.();
+  disposeAccountSubpage = null;
+  disposeProfile?.();
+  disposeProfile = null;
   clearTimeout(previewRetryTimer);
   disposeDataState?.();
   disposeDataState = null;
@@ -326,6 +359,7 @@ function render() {
     measurementReturnRoute = activeRoute;
   }
   activeRoute = preview?.route || (Object.hasOwn(pages, requested) ? requested : 'home');
+  if (preview || historyResultContext?.route !== activeRoute) historyResultContext = null;
   if (activeRoute === 'fingertip-results') state.fingertipCompleted = true;
   else if (activeRoute !== 'fingertip-measurement') state.fingertipCompleted = false;
   if (activeRoute === 'blood-pressure-results') state.bloodPressureCompleted = true;
@@ -335,8 +369,9 @@ function render() {
   const hasStateView = activeRoute === 'home' || activeRoute === 'account';
   const viewRoute = preview ? requested : hasStateView ? `${activeRoute}-${state.user ? 'logged-in' : 'guest'}` : activeRoute;
   document.title = `${routes[activeRoute]}${preview?.label ? ` · ${preview.label}` : hasStateView ? ` · ${state.user ? '已登录' : '未登录'}` : ''} · 心沐设计演示`;
-  app.innerHTML = activeRoute === 'fingertip-results' ? fingertipResultsForState(preview?.resultState)
-    : activeRoute === 'blood-pressure-results' ? bloodPressureResultsForState(preview?.resultState) : pages[activeRoute];
+  const recordOverride = historyResultContext ? historyResultOverride(historyResultContext) : null;
+  app.innerHTML = activeRoute === 'fingertip-results' ? fingertipResultsForState(preview?.resultState, recordOverride)
+    : activeRoute === 'blood-pressure-results' ? bloodPressureResultsForState(preview?.resultState, recordOverride) : pages[activeRoute];
   if (activeRoute === 'fingertip-measurement' || activeRoute === 'fingertip-results' || activeRoute === 'blood-pressure-measurement') bindResultIcons();
   document.querySelectorAll('.demo-routes a').forEach((link) => {
     if (link.hash === `#${viewRoute}`) link.setAttribute('aria-current', 'page');
@@ -348,7 +383,7 @@ function render() {
   }
   app.querySelectorAll('.phone > nav .navitem').forEach((item, index) => {
     const button = asButton(item, 'navigate');
-    button.dataset.route = ['home', 'functions', 'history', 'account'][index];
+    button.dataset.route = ['home', 'functions', 'trends', 'account'][index];
     if (button.classList.contains('selected')) button.setAttribute('aria-current', 'page');
   });
   if (activeRoute === 'account') {
@@ -357,8 +392,43 @@ function render() {
   }
   if (activeRoute === 'home') bindHome();
   if (activeRoute === 'functions') bindFunctions();
-  if (activeRoute === 'history') bindHistory();
+  if (activeRoute === 'trends') bindHistory();
+  if (activeRoute === 'history-records') bindHistoryRecords();
   if (activeRoute === 'account') bindAccount();
+  if (activeRoute === 'profile') mountProfileOverview(app, { profile: state.profile, username: state.user, avatarId: state.avatar, customAvatar: state.customAvatar, passwordUpdated: state.passwordUpdated });
+  if (activeRoute === 'profile-account') disposeProfile = mountProfileAccountEdit(app, {
+    username: state.user,
+    avatarId: state.avatar,
+    customAvatar: state.customAvatar,
+    customAvatarSource: state.customAvatarSource,
+    onAvatarChange: ({ avatarId: nextAvatar, customAvatar: nextCustomAvatar, customAvatarSource: nextCustomSource }) => {
+      const changed = nextAvatar !== state.avatar || (nextAvatar === 'custom' && nextCustomAvatar !== state.customAvatar);
+      state.avatar = nextAvatar;
+      if (nextCustomAvatar !== undefined) state.customAvatar = nextCustomAvatar;
+      if (nextCustomSource !== undefined) state.customAvatarSource = nextCustomSource;
+      if (changed) toast('头像已更新', 'success', { showLabel: false });
+    },
+    openSheet,
+    closeSheet,
+  });
+  if (activeRoute === 'profile-health') disposeProfile = mountProfileHealthEdit(app, { profile: state.profile, openSheet, closeSheet });
+  if (activeRoute === 'permission-settings') disposeAccountSubpage = mountPermissionSettings(app, { openSheet });
+  if (activeRoute === 'feedback') disposeAccountSubpage = mountFeedbackPage(app, {
+    draft: state.feedbackDraft,
+    history: state.feedbackHistory,
+    onDraftChange: (nextDraft) => { state.feedbackDraft = nextDraft; },
+    onSubmitSuccess: (newItem) => {
+      state.feedbackDraft = { category: 'suggestion', contact: '', content: '' };
+      if (newItem) state.feedbackHistory = [newItem, ...state.feedbackHistory];
+    },
+    toast,
+  });
+  if (activeRoute === 'about') disposeAccountSubpage = mountAboutPage(app, {
+    onCheckUpdate: triggerAboutUpdateCheck,
+    toast,
+  });
+  if (activeRoute === 'about-terms') mountAboutTermsPage(app);
+  if (activeRoute === 'about-privacy') mountAboutPrivacyPage(app);
   if (activeRoute === 'login' || activeRoute === 'register') bindAuth();
   if (activeRoute === 'home') disposeDataState = applyDataState(app, { page: 'home', state: preview?.dataState ?? 'success' });
   homeRefreshControl.hidden = activeRoute !== 'home';
@@ -469,7 +539,7 @@ function updateHistory() {
   app.querySelectorAll('[data-action="history-shift"]').forEach((button) => {
     button.disabled = state.history.period === 'custom';
   });
-  disposeDataState = applyDataState(app, { page: 'history', state: activePreview?.dataState ?? 'success' });
+  disposeDataState = applyDataState(app, { page: 'trends', state: activePreview?.dataState ?? 'success' });
 }
 
 /** 指标菜单只在确认时应用草稿，不影响已提交日期区间。 */
@@ -507,21 +577,137 @@ function historyDateForm() {
   });
 }
 
-/** 重新进入历史页时保留当前标签页中的日期和指标选择。 */
+/** 重新进入趋势页时保留当前标签页中的日期和指标选择。 */
 function bindHistory() {
   historyPanel = mountHistoryPanel(app.querySelector('#history-panel'));
   updateHistory();
 }
 
+/** 刷新历史记录页视图；可选在筛选或翻页后回到顶部。 */
+function updateHistoryRecords({ scrollTop = false } = {}) {
+  renderHistoryRecordsView(app, state.historyRecords, historyMetricOptions);
+  if (scrollTop) {
+    const main = app.querySelector('.history-records-main');
+    if (main) main.scrollTop = 0;
+  }
+}
+
+/** 历史记录页顶部指标底部单选菜单；确认后重置为第 1 页并刷新列表。 */
+function historyRecordsMetricMenu() {
+  const trigger = app.querySelector('#history-records-metric');
+  let dispose;
+  trigger.setAttribute('aria-expanded', 'true');
+  openSheet('选择指标', '<div data-selection-sheet></div>', {
+    layout: 'selection',
+    onClose: () => { dispose?.(); trigger.setAttribute('aria-expanded', 'false'); },
+  });
+  dispose = mountSelectionSheet(sheetContent.querySelector('[data-selection-sheet]'), {
+    title: '选择指标', cancelLabel: '取消', confirmLabel: '确认',
+    value: String(state.historyRecords.metricIndex), options: historyMetricOptions,
+    onCancel: closeSheet,
+    onConfirm: (value) => {
+      state.historyRecords.metricIndex = Number(value);
+      state.historyRecords.page = 1;
+      updateHistoryRecords({ scrollTop: true });
+      closeSheet();
+    },
+  });
+}
+
+/** 历史记录页日期区间选择弹窗；确认后按新日期筛选并重置为第 1 页。 */
+function historyRecordsDateForm() {
+  let dispose;
+  openSheet('选择日期区间', '<div data-history-date-picker></div>', { layout: 'calendar', onClose: () => dispose?.() });
+  dispose = mountHistoryDatePicker(sheetContent.querySelector('[data-history-date-picker]'), state.historyRecords, {
+    onConfirm: ({ from, to }) => {
+      Object.assign(state.historyRecords, { from, to, page: 1 });
+      updateHistoryRecords({ scrollTop: true });
+      closeSheet();
+    },
+    onCancel: closeSheet,
+  });
+}
+
+/** 绑定历史记录页初始视图。 */
+function bindHistoryRecords() {
+  updateHistoryRecords();
+}
+
+/** 按选中的趋势或历史记录构造详细结果页的同步日期、读数与返回上下文。 */
+function historyResultOverride({ route, index, entry, returnRoute }) {
+  if (entry) return buildEntryResultOverride(route, entry, returnRoute);
+  const time = formatRecordFullTime(index);
+  if (route === 'blood-pressure-results') {
+    return {
+      time,
+      systolic: records[0].values[0][index],
+      diastolic: records[0].values[1][index],
+      returnRoute,
+    };
+  }
+  return {
+    time,
+    heart: records[1].values[0][index],
+    breath: records[2].values[0][index],
+    oxygen: records[3].values[0][index],
+    riskLevel: records[4].values[0][index],
+    returnRoute,
+  };
+}
+
+/** 趋势页按当前指标快速进入检测准备；心率提供面部与指尖两种方式选择。 */
+function historyQuickMeasure() {
+  const index = state.history.metricIndex;
+  if (index === 0) return captureEntry('chest');
+  if (index === 1) {
+    return openSheet('选择心率检测方式', `
+      <p class="scope-note">两种方式均可获取心率结果，返回时回到当前趋势页。</p>
+      <div class="hist-measure-choices">
+        <button type="button" class="hist-measure-choice" data-action="capture-entry" data-measurement="face">
+          <span><strong>面部心率检测</strong><small>前置摄像头非接触式测量心率</small></span>${icon('chevron')}
+        </button>
+        <button type="button" class="hist-measure-choice" data-action="capture-entry" data-measurement="fingertip">
+          <span><strong>指尖脉搏检测</strong><small>指腹轻覆后置镜头，同步获取多项指标</small></span>${icon('chevron')}
+        </button>
+      </div>
+    `);
+  }
+  return captureEntry('fingertip');
+}
+
 /** 账户、资料和菜单入口全部接入本地弹层或演示页面。 */
 function bindAccount() {
+  const avatarElement = app.querySelector('.profile .avatar');
+  if (state.user) {
+    avatarElement.className = `avatar is-${avatarTone(state.avatar, state.customAvatar)}`;
+    avatarElement.innerHTML = renderAvatarGraphic(state.avatar, 'icon', state.customAvatar);
+  }
   app.querySelector('.profile h2').textContent = state.user ? state.profile.name || state.user : '未登录';
   app.querySelector('.profile p').textContent = state.user ? '今天，也照顾好自己' : '点击登录体验完整功能';
   asButton(app.querySelector('.profile'), state.user ? 'personal-profile' : 'login-route');
   app.querySelector('.account-logout').hidden = !state.user;
   app.querySelector('.account-login').hidden = Boolean(state.user);
-  const actions = ['history-route', 'personal-profile', 'notifications', 'privacy-settings', 'language', 'feedback'];
-  app.querySelectorAll('.row').forEach((row, index) => asButton(row, actions[index]));
+  const languageDisplay = app.querySelector('[data-account-language]');
+  if (languageDisplay) languageDisplay.textContent = languageLabel(state.language);
+  const actions = [state.user ? 'personal-profile' : 'login-route', 'history-records-route', 'permission-settings-route', 'pick-language', 'feedback-route', 'about-route'];
+  app.querySelectorAll('.row').forEach((row, index) => {
+    const button = asButton(row, actions[index]);
+    if (actions[index] === 'pick-language') button.setAttribute('aria-haspopup', 'dialog');
+  });
+}
+
+/** 关于页点击检查更新：短暂加载后直接复用热更新弹窗演示发现可用更新。 */
+function triggerAboutUpdateCheck() {
+  clearTimeout(checkUpdateTimer);
+  disposeUpdatePreview?.();
+  disposeUpdatePreview = null;
+  toast('正在检查更新…', 'loading', { showLabel: false });
+  checkUpdateTimer = setTimeout(() => {
+    checkUpdateTimer = null;
+    if (activeRoute !== 'about') return;
+    closeToast();
+    disposeUpdatePreview = mountUpdatePreview('available', { openSheet, closeSheet, navigate, toast });
+  }, 600);
 }
 
 /** 登录、注册只演示本地表单与页面状态，不表示账号验证通过。 */
@@ -589,28 +775,15 @@ function promptMeasurement(kind) {
   openSheet('提示', `<p>为便于听取检测过程中的操作引导，请打开手机声音，并将媒体音量调至清晰可闻。</p><button type="button" class="cta" data-action="measurement-confirm" data-measurement="${kind}">立即检测</button><button type="button" class="sheet-secondary" data-action="close-sheet">返回准备</button>`);
 }
 
-/** 用户可修改的资料只保留在当前标签页，不冒充服务端更新。 */
-function profileForm() {
-  openSheet('个人资料', `<p class="scope-note">全部选填，仅当前演示标签页有效，不上传。</p><form data-form="profile" class="health-form health-form-sheet">${profileFields(state.profile)}<button type="submit" class="cta">保存演示资料</button></form>`);
-}
-
 /** 账户入口显式区分示例身份和真实认证。 */
 function accountSession() {
   if (!state.user) return navigate('login');
   openSheet('演示账户', `<p>当前演示用户名：${escapeHtml(state.user)}</p><p>本网站不验证真实账号，不签发令牌，也不保存密码。</p><button type="button" class="cta" data-action="login-route">切换演示账户</button>`);
 }
 
-/** 偏好开关有本地状态，但不会触发浏览器权限或原生后台服务。 */
-function settings(kind) {
-  if (kind === 'notifications') {
-    openSheet('通知设置', `<p>暂无真实通知。以下开关仅保存当前标签页中的演示偏好。</p><label class="setting-label">演示测量提醒<input type="checkbox" data-setting="notifications" ${state.notifications ? 'checked' : ''}></label><p class="scope-note">不会申请通知权限或发送系统通知。</p>`);
-  } else if (kind === 'privacy-settings') {
-    openSheet('隐私与授权', `<p>主动测量由用户发起；被动采集需要单独说明与授权。本网站不会申请相机、麦克风或健康权限。</p><div class="setting-label"><span id="passive-privacy-title">被动采集偏好（演示）</span><label class="passive-heart-control"><input type="checkbox" role="switch" data-setting="passivePreference" aria-labelledby="passive-privacy-title"><span class="passive-heart-icon" aria-hidden="true"></span></label></div><p class="scope-note">开关不会启动摄像头或后台任务，刷新后恢复默认。</p>`);
-    mountPassiveIcons(sheetContent);
-    syncPassivePreference();
-  } else {
-    openSheet('演示设置', '<p>本次演示仅提供浅色、简体中文界面。</p><button type="button" class="sheet-secondary" data-action="account-session">账户与登录</button><button type="button" class="sheet-secondary" data-action="welcome-route">查看启动页</button><button type="button" class="sheet-secondary" data-action="onboarding-route">重看功能引导</button><button type="button" class="sheet-secondary" data-action="reset-demo">重置演示</button>');
-  }
+/** 演示设置弹层提供启动页、功能引导及重置入口。 */
+function settings() {
+  openSheet('演示设置', '<p>本次演示仅提供浅色、简体中文界面。</p><button type="button" class="sheet-secondary" data-action="account-session">账户与登录</button><button type="button" class="sheet-secondary" data-action="welcome-route">查看启动页</button><button type="button" class="sheet-secondary" data-action="onboarding-route">重看功能引导</button><button type="button" class="sheet-secondary" data-action="reset-demo">重置演示</button>');
 }
 
 /** 所有点击由实际按钮分发，替代原稿中的不可点击装饰入口。 */
@@ -647,18 +820,15 @@ function onClick(event) {
   if (action === 'close-sheet') return closeSheet();
   if (action === 'passive-enable-confirm') {
     if (!passiveConfirmation || sheetClosing) return;
-    const { fromPrivacy } = passiveConfirmation;
     passiveConfirmation = undefined;
     startPassiveAction(true);
-    if (fromPrivacy) settings('privacy-settings');
-    else closeSheet();
+    closeSheet();
     return;
   }
   if (action === 'passive-open-settings') {
     if (!passiveConfirmation || sheetClosing) return;
     passiveConfirmation = undefined;
-    settings('privacy-settings');
-    sheetContent.querySelector('[data-setting="passivePreference"]').focus();
+    navigate('permission-settings');
     return;
   }
   if (action === 'preview-sheet') return openSheet('弹窗预览', '<p>这是手机区域内的示例弹窗，仅用于预览样式，不会修改演示数据。</p><p>可点击关闭按钮、遮罩或按 Esc 关闭。</p><button type="button" class="cta" data-action="close-sheet">知道了</button>');
@@ -670,7 +840,7 @@ function onClick(event) {
   if (action === 'home-history') {
     const anchor = initialHistory().anchor;
     Object.assign(state.history, { metricIndex: metric, period: '1', anchor }, periodRange('1', anchor));
-    return navigate('history');
+    return navigate('trends');
   }
   if (action === 'measurement') return measurement(metric);
   if (action === 'history-metric-step') {
@@ -678,6 +848,7 @@ function onClick(event) {
     updateHistory(); return;
   }
   if (action === 'history-metric-menu') return historyMetricMenu();
+  if (action === 'history-quick-measure') return historyQuickMeasure();
   if (action === 'history-dates') return historyDateForm();
   if (action === 'history-period') {
     const period = control.dataset.period;
@@ -693,15 +864,50 @@ function onClick(event) {
   }
   if (action === 'history-route') {
     if (control.dataset.metric !== undefined) state.history.metricIndex = metric;
-    return navigate('history');
+    return navigate('trends');
+  }
+  if (action === 'history-records-route') {
+    state.historyRecords = initialHistoryRecords(0, 'account');
+    return navigate('history-records');
+  }
+  if (action === 'history-records-back') return navigate(state.historyRecords.returnRoute || 'account');
+  if (action === 'history-records-metric-step') {
+    state.historyRecords.metricIndex += Number(control.dataset.offset);
+    state.historyRecords.page = 1;
+    updateHistoryRecords({ scrollTop: true });
+    return;
+  }
+  if (action === 'history-records-metric-menu') return historyRecordsMetricMenu();
+  if (action === 'history-records-dates') return historyRecordsDateForm();
+  if (action === 'history-records-page') {
+    state.historyRecords.page += Number(control.dataset.offset);
+    updateHistoryRecords({ scrollTop: true });
+    return;
+  }
+  if (action === 'history-record-item') {
+    const entry = findHistoryRecordEntry(control.dataset.recordId);
+    const target = entryTargetRoute(state.historyRecords.metricIndex, entry);
+    if (!target) return;
+    historyResultContext = { route: target, entry, returnRoute: 'history-records' };
+    return navigate(target);
   }
   if (action === 'record') {
     const index = Number(control.dataset.index);
-    const record = records[state.history.metricIndex];
-    if (!Number.isInteger(index) || index < 0 || index >= dates.length || !record.values.length) return;
-    return openSheet('记录详情', `<p class="scope-note">${dates[index]}　08:30</p><h3>${record.title}</h3><div class="metric-value">${reading(state.history.metricIndex, index)} <small>${record.unit}</small></div><p>${record.labels.join(' / ')}</p>${state.history.metricIndex === 1 ? '<p>来源：主动式</p>' : ''}<p class="scope-note">仅供健康管理参考，非医学诊断依据。</p>`);
+    const target = recordTargetRoute(state.history.metricIndex, index);
+    if (!target) return;
+    historyResultContext = { route: target, index, returnRoute: 'trends' };
+    return navigate(target);
   }
-  if (action === 'all-records') return openSheet(`${records[state.history.metricIndex].title}记录`, allRecords(state.history));
+  if (action === 'all-records') {
+    state.historyRecords = {
+      metricIndex: state.history.metricIndex,
+      from: state.history.from,
+      to: state.history.to,
+      page: 1,
+      returnRoute: 'trends',
+    };
+    return navigate('history-records');
+  }
   if (action === 'toggle-password') {
     const input = document.getElementById(control.dataset.password);
     const visible = input.type === 'password';
@@ -717,23 +923,46 @@ function onClick(event) {
   if (action === 'welcome-route') return navigate('welcome');
   if (action === 'onboarding-next') return navigate('privacy');
   if (action === 'onboarding-route') return navigate('onboarding');
-  if (action === 'personal-profile') return profileForm();
+  if (action === 'personal-profile') return navigate('profile');
+  if (action === 'profile-account-route') return navigate('profile-account');
+  if (action === 'profile-health-route') return navigate('profile-health');
+  if (action === 'permission-settings-route') return navigate('permission-settings');
+  if (action === 'pick-language') return openLanguagePickerSheet({
+    currentLanguage: state.language,
+    onLanguageChange: (nextLanguage) => {
+      state.language = nextLanguage;
+      const languageDisplay = app.querySelector('[data-account-language]');
+      if (languageDisplay) languageDisplay.textContent = languageLabel(nextLanguage);
+    },
+    openSheet,
+    closeSheet,
+    toast,
+  });
+  if (action === 'feedback-route') return navigate('feedback');
+  if (action === 'about-route') return navigate('about');
+  if (action === 'about-terms-route') return navigate('about-terms');
+  if (action === 'about-privacy-route') return navigate('about-privacy');
+  if (action === 'open-system-settings-notice') {
+    closeSheet();
+    return toast('请在系统应用设置中调整该权限', 'information', { showLabel: false });
+  }
   if (action === 'account-session') return accountSession();
-  if (['settings', 'notifications', 'privacy-settings'].includes(action)) return settings(action);
-  if (action === 'language') return openSheet('语言', '<p>当前语言：简体中文。</p><p>本次设计 Demo 不包含英文翻译，正式 App 的语言能力不在此演示中模拟。</p>');
-  if (action === 'feedback') return openSheet('帮助与反馈', `<p>Demo 数据不是真实健康结果。可以点击指标卡查看说明，或在历史中筛选样例。</p><form data-form="feedback"><label class="sheet-field">演示反馈<textarea name="feedback" maxlength="1000" placeholder="记录你的设计意见（不上传）" required>${escapeHtml(state.feedback)}</textarea></label><button class="cta" type="submit">暂存当前标签页</button></form>`);
+  if (action === 'settings') return settings();
   if (action === 'logout-demo') return startAuthAction(control, '退出中…', '正在退出登录…', () => {
     state.user = ''; navigate('account'); toast('已退出演示账户', 'success');
   });
   if (action === 'reset-demo') return openSheet('重置演示', '<p>清除当前标签页中的演示账户、资料、偏好和筛选条件。不会影响真实 App 或本地采集文件。</p><button type="button" class="cta" data-action="confirm-reset">确认重置</button>');
   if (action === 'confirm-reset') {
     cancelPassiveAction();
-    state.user = ''; state.pendingUsername = ''; state.profile = initialProfile();
-    state.notifications = false; state.passivePreference = false; state.feedback = '';
+    state.user = ''; state.pendingUsername = ''; state.avatar = 'default'; state.customAvatar = null; state.customAvatarSource = null; state.passwordUpdated = false; state.profile = initialProfile();
+    state.passivePreference = false;
+    state.language = 'zh-CN'; state.feedbackDraft = { category: 'suggestion', contact: '', content: '' }; state.feedbackHistory = initialFeedbackHistory();
     state.skippedMeasurementGuides.clear();
     state.skippedChestPlacementGuide = false;
     measurementTarget = null;
+    historyResultContext = null;
     state.history = initialHistory();
+    state.historyRecords = initialHistoryRecords();
     registeredNames = new Set(); navigate('home'); toast('演示状态已重置', 'success');
   }
 }
@@ -771,28 +1000,124 @@ function submitAuth(form, mode) {
   });
 }
 
+/** 校验修改账号表单（需验证当前账号与密码），成功后更新账号并退出登录。 */
+function submitProfileUsername(form) {
+  const currentUsernameInput = form.querySelector('#profile-current-username');
+  const currentPasswordInput = form.querySelector('#profile-username-password');
+  const newUsernameInput = form.querySelector('#profile-new-username');
+  const error = form.querySelector('.auth-error');
+  const expectedUsername = state.user || state.profile.name || '小安';
+  const currentUsername = currentUsernameInput.value.trim();
+  const nextUsername = newUsernameInput.value.trim();
+  let message = '';
+  let invalidInput;
+  if (!currentUsername) {
+    message = '请输入当前账号';
+    invalidInput = currentUsernameInput;
+  } else if (currentUsername !== expectedUsername) {
+    message = '当前账号输入不正确';
+    invalidInput = currentUsernameInput;
+  } else if (!currentPasswordInput.value) {
+    message = '请输入当前密码';
+    invalidInput = currentPasswordInput;
+  } else if (!nextUsername) {
+    message = '请输入新账号';
+    invalidInput = newUsernameInput;
+  } else if (nextUsername === expectedUsername) {
+    message = '新账号不能与当前账号相同';
+    invalidInput = newUsernameInput;
+  } else if (registeredNames.has(nextUsername)) {
+    message = '该账号已被占用';
+    invalidInput = newUsernameInput;
+  }
+  form.querySelectorAll('[aria-invalid]').forEach((input) => {
+    input.removeAttribute('aria-invalid');
+    input.removeAttribute('aria-describedby');
+  });
+  if (message) {
+    error.hidden = false;
+    error.textContent = message;
+    invalidInput.setAttribute('aria-invalid', 'true');
+    invalidInput.setAttribute('aria-describedby', error.id);
+    invalidInput.focus();
+    return;
+  }
+  error.hidden = true;
+  if (registeredNames.has(expectedUsername)) {
+    registeredNames.delete(expectedUsername);
+  }
+  registeredNames.add(nextUsername);
+  state.pendingUsername = nextUsername;
+  state.user = '';
+  navigate('login');
+  toast('账号已修改，请使用新账号重新登录', 'success', { showLabel: false });
+}
+
+/** 校验修改密码表单，成功后标记密码已更新并退出登录。 */
+function submitProfilePassword(form) {
+  const currentPassword = form.querySelector('#profile-current-password');
+  const newPassword = form.querySelector('#profile-new-password');
+  const confirmPassword = form.querySelector('#profile-confirm-password');
+  const error = form.querySelector('.auth-error');
+  let message = '';
+  let invalidInput;
+  if (!currentPassword.value) {
+    message = '请输入当前密码';
+    invalidInput = currentPassword;
+  } else if (!newPassword.value) {
+    message = '请输入新密码';
+    invalidInput = newPassword;
+  } else if (newPassword.value === currentPassword.value) {
+    message = '新密码不能与当前密码相同';
+    invalidInput = newPassword;
+  } else if (!confirmPassword.value) {
+    message = '请再次输入新密码';
+    invalidInput = confirmPassword;
+  } else if (newPassword.value !== confirmPassword.value) {
+    message = '两次输入的新密码不一致';
+    invalidInput = confirmPassword;
+  }
+  form.querySelectorAll('[aria-invalid]').forEach((input) => {
+    input.removeAttribute('aria-invalid');
+    input.removeAttribute('aria-describedby');
+  });
+  if (message) {
+    error.hidden = false;
+    error.textContent = message;
+    invalidInput.setAttribute('aria-invalid', 'true');
+    invalidInput.setAttribute('aria-describedby', error.id);
+    invalidInput.focus();
+    return;
+  }
+  error.hidden = true;
+  state.passwordUpdated = true;
+  state.pendingUsername = state.user || state.profile.name || '小安';
+  state.user = '';
+  navigate('login');
+  toast('密码已修改，请使用新密码重新登录', 'success', { showLabel: false });
+}
+
 /** 表单提交仅修改演示状态，不发送网络请求。 */
 function onSubmit(event) {
   const form = event.target;
   if (!form.matches('form[data-form]')) return;
   event.preventDefault();
   if (['login', 'register'].includes(form.dataset.form)) return submitAuth(form, form.dataset.form);
-  if (form.dataset.form === 'profile') {
+  if (form.dataset.form === 'profile-account-username') return submitProfileUsername(form);
+  if (form.dataset.form === 'profile-account-password') return submitProfilePassword(form);
+  if (form.dataset.form === 'profile-health') {
     if (!form.reportValidity()) return;
-    state.profile = applyProfilePatch(state.profile, createProfilePatch(new FormData(form), state.profile));
-    closeSheet();
-    if (activeRoute === 'account') render();
-    toast('已保存演示资料，仅当前标签页有效', 'success');
-  }
-  if (form.dataset.form === 'feedback') {
-    state.feedback = String(new FormData(form).get('feedback') || '').trim();
-    closeSheet(); toast('意见已暂存当前标签页，未上传', 'success');
+    const data = new FormData(form);
+    if (!data.has('gender')) data.set('gender', '0');
+    state.profile = applyProfilePatch(state.profile, createProfilePatch(data, state.profile));
+    navigate('profile');
+    toast('健康资料已保存', 'success');
   }
 }
 
 /** 桌面树形导航保留根节点、分类分支和页面叶节点，基础页面标题取自 routes。 */
 const navigationGroups = [
-  { label: '主界面', children: ['home', 'functions', 'history', 'account'] },
+  { label: '主界面', children: ['home', 'functions', 'trends', 'account'] },
   { label: '账户', children: ['login', 'register'] },
   { label: '启动展示', children: ['desktop', 'welcome', 'update'] },
   { label: '首次体验', children: ['onboarding', 'privacy'] },
@@ -816,9 +1141,9 @@ function measurementPreviewNode({ route, label, measurement }) {
 function pageNavigationNode(route) {
   if (route === 'update') return updateNavigationNode();
   if (route === 'home') return `<li><a href="#home-logged-in">${routes.home}</a>${statePreviewChildren(route, '<li><a href="#home-guest" aria-label="健康，未登录">未登录</a></li>')}</li>`;
-  if (route === 'history') return `<li><a href="#history">${routes.history}</a>${statePreviewChildren(route)}</li>`;
+  if (route === 'trends') return `<li><a href="#trends">${routes.trends}</a>${statePreviewChildren(route)}</li>`;
   if (route === 'functions') return `<li><a href="#functions">${routes.functions}</a><ul class="demo-function-views">${functionPreviewRoutes.map(measurementPreviewNode).join('')}</ul></li>`;
-  if (route === 'account') return `<li><a href="#account">${routes.account}</a><ul class="demo-state-views"><li><a href="#account-guest" aria-label="我的，未登录">未登录</a></li><li><a href="#account-logged-in" aria-label="我的，已登录">已登录</a></li></ul></li>`;
+  if (route === 'account') return `<li><a href="#account">${routes.account}</a><ul class="demo-derived-views"><li><a href="#account-guest" aria-label="我的，未登录">未登录</a></li><li><a href="#account-logged-in" aria-label="我的，已登录">已登录</a><ul class="demo-derived-views"><li><a href="#profile" aria-label="我的，已登录，个人资料">个人资料</a><ul class="demo-derived-views"><li><a href="#profile-account" aria-label="个人资料，编辑账号资料">账号资料</a></li><li><a href="#profile-health" aria-label="个人资料，编辑健康资料">健康资料</a></li></ul></li></ul></li><li><a href="#history-records" aria-label="我的，历史记录">历史记录</a></li><li><a href="#permission-settings" aria-label="我的，权限设置">权限设置</a></li><li><a href="#feedback" aria-label="我的，意见反馈">意见反馈</a></li><li><a href="#about" aria-label="我的，关于">关于</a><ul class="demo-derived-views"><li><a href="#about-terms" aria-label="关于，用户守则">用户守则</a></li><li><a href="#about-privacy" aria-label="关于，隐私协议">隐私协议</a></li></ul></li></ul></li>`;
   return `<li><a href="#${route}">${routes[route]}</a></li>`;
 }
 document.querySelector('.demo-routes').innerHTML = `<div class="demo-nav-root">页面</div><div class="demo-nav-branches">${navigationGroups.map((group, index) =>

@@ -16,6 +16,7 @@
     <symbol id="download-icon" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/></symbol>
     <symbol id="check-icon" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
     <symbol id="arrow-icon" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol>
+    <symbol id="chevron-right-icon" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
     <symbol id="app-features" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
     <symbol id="app-history" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1-9 9H1V5l2.9 2.9A9 9 0 0 1 12 3Z"/><path d="M12 7v5l3 2"/></symbol>
     <symbol id="app-finger" viewBox="0 0 100 84">
@@ -157,7 +158,6 @@
         <div class="water-ring ring-one"></div><div class="water-ring ring-two"></div><div class="water-ring ring-three"></div>
         <div class="phone"><img class="app-screenshot" src="/assets/demo-home.png" alt="心沐 design-demo 首页截图，展示血压、心率、呼吸率、血氧与糖尿病风险入口，数值为样例" width="390" height="844"></div>
         <div class="visual-caption"><span class="caption-line"></span> 心沐，把健康放在心上</div>
-        <p class="preview-note">截图来自 design-demo，数值为展示样例</p>
       </div>
     </section>
     <div class="product-summary wrap"><p>一部手机，<br><strong>多一点对自己的了解。</strong></p><div><span>面部 · 指尖 · 指尖＋胸口</span><p>按引导完成检测，查看结果和有效记录。<br>不同检测方式，对应不同的健康指标。</p></div><a href="#features" class="round-link" aria-label="了解检测方式"><svg class="icon" aria-hidden="true"><use href="#arrow-icon"/></svg></a></div>
@@ -165,9 +165,9 @@
       <div class="section-heading"><h2 id="features-title">找到适合你的<br>了解方式。</h2><p>从面对镜头，到轻覆指尖。<br>清晰的操作引导，陪你完成每一次检测。</p></div>
       <div class="methods-layout">
         <div class="method-tabs" role="tablist" aria-label="检测方式" aria-orientation="vertical">
-          <button class="method-tab" id="tab-face" role="tab" aria-controls="panel-face" aria-selected="true"><span class="method-title"><svg class="method-artwork" aria-hidden="true"><use href="#app-face"/></svg>面部心率<span class="method-arrow">↗</span></span><span class="method-description">面对前置镜头，了解本轮心率</span></button>
-          <button class="method-tab" id="tab-finger" role="tab" aria-controls="panel-finger" aria-selected="false" tabindex="-1"><span class="method-title"><svg class="method-artwork" aria-hidden="true"><use href="#app-finger"/></svg>指尖检测<span class="method-arrow">↗</span></span><span class="method-description">轻覆后置镜头，查看多项健康结果</span></button>
-          <button class="method-tab" id="tab-chest" role="tab" aria-controls="panel-chest" aria-selected="false" tabindex="-1"><span class="method-title"><svg class="method-artwork" aria-hidden="true"><use href="#app-pressure"/></svg>血压评估<span class="method-arrow">↗</span></span><span class="method-description">指尖配合贴胸，关注血压变化</span></button>
+          <button class="method-tab" id="tab-face" role="tab" aria-controls="panel-face" aria-selected="true"><span class="method-title"><svg class="method-artwork" aria-hidden="true"><use href="#app-face"/></svg>面部心率<svg class="icon method-arrow" aria-hidden="true"><use href="#chevron-right-icon"/></svg></span><span class="method-description">面对前置镜头，了解本轮心率</span></button>
+          <button class="method-tab" id="tab-finger" role="tab" aria-controls="panel-finger" aria-selected="false" tabindex="-1"><span class="method-title"><svg class="method-artwork" aria-hidden="true"><use href="#app-finger"/></svg>指尖检测<svg class="icon method-arrow" aria-hidden="true"><use href="#chevron-right-icon"/></svg></span><span class="method-description">轻覆后置镜头，查看多项健康结果</span></button>
+          <button class="method-tab" id="tab-chest" role="tab" aria-controls="panel-chest" aria-selected="false" tabindex="-1"><span class="method-title"><svg class="method-artwork" aria-hidden="true"><use href="#app-pressure"/></svg>血压评估<svg class="icon method-arrow" aria-hidden="true"><use href="#chevron-right-icon"/></svg></span><span class="method-description">指尖配合贴胸，关注血压变化</span></button>
         </div>
         <div class="method-panels">
           <div class="method-panel" id="panel-face" role="tabpanel" aria-labelledby="tab-face"><div class="method-panel-copy"><span class="method-tag">面部</span><h3>面对镜头，<br>感受心跳的节奏。</h3><p>保持面部在取景区域内，<br>查看本轮检测的心率与脉搏波。</p><span class="method-detail"><svg class="icon" aria-hidden="true"><use href="#check-icon"/></svg>本地处理，不进入云端健康记录</span></div><img src="/brand-assets/op3-card.png" alt="面部检测操作：将手机举至面前，面向前置镜头" width="480" height="480" loading="lazy"></div>
@@ -177,7 +177,7 @@
       </div>
     </section>
     <section id="history" class="history-section section-space" aria-labelledby="history-title"><div class="wrap history-layout">
-      <figure class="history-visual"><div class="phone history-phone"><img class="app-screenshot" src="/assets/demo-history.png" alt="心沐 design-demo 历史页截图，展示七天血压趋势、区间平均值和最近测量记录，数值为样例" width="390" height="844" loading="lazy"></div><figcaption class="screenshot-caption">截图来自 design-demo，数值为展示样例</figcaption></figure>
+      <figure class="history-visual"><div class="phone history-phone"><img class="app-screenshot" src="/assets/demo-history.png" alt="心沐 design-demo 历史页截图，展示七天血压趋势、区间平均值和最近测量记录，数值为样例" width="390" height="844" loading="lazy"></div></figure>
       <div class="history-copy"><h2 id="history-title">不只看一次，<br>也看一段时间。</h2><p>身体的变化，值得慢慢了解。<br>把有效的检测结果留在记录里，<br>按自己的节奏回看。</p><ul><li><svg class="icon" aria-hidden="true"><use href="#check-icon"/></svg>按日、7 天、30 天查看</li><li><svg class="icon" aria-hidden="true"><use href="#check-icon"/></svg>自定义日期，回看一段时间</li><li><svg class="icon" aria-hidden="true"><use href="#check-icon"/></svg>查看趋势和单次检测记录</li></ul></div>
     </div></section>
     <section class="download-section wrap section-space" id="download" aria-labelledby="download-title"><div class="download-intro"><img src="/brand-assets/icon.png" width="76" height="76" alt="心沐应用图标" loading="lazy"><h2 id="download-title">从今天，<br>多关心自己一点。</h2><p>将心沐放进口袋，<br>让了解身体成为日常的一部分。</p></div><div class="download-box"><div class="download-platform"><svg class="icon" aria-hidden="true"><use href="#download-icon"/></svg><div><h3>心沐 Android 版</h3><p>通过官网获取正式发布的 APK 安装包</p></div><span class="release-status">尚未发布</span></div><div class="release-message"><strong>正式发布包准备中</strong><p>发布后，这里将提供安装包下载、版本信息和更新说明。<br>当前官网为设计预览，暂不提供安装包。</p></div><button class="button primary download-disabled" disabled><svg class="icon" aria-hidden="true"><use href="#download-icon"/></svg>等待正式发布</button><p class="download-note">目前仅介绍 Android 版本，不提供 iOS 下载。</p></div></section>

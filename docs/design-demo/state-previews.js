@@ -26,7 +26,7 @@ const measurementStates = [
 /** 每组保留原成功路由，其余状态使用可直接打开的独立地址。 */
 export const previewGroups = [
   { route: 'home', title: '首页', states: dataStates },
-  { route: 'history', title: '历史', states: historyDataStates },
+  { route: 'trends', title: '趋势', states: historyDataStates },
   { route: 'fingertip-measurement', title: '指尖检测', states: measurementStates },
   { route: 'fingertip-results', title: '指尖详细结果', states: reportStates },
   { route: 'blood-pressure-measurement', title: '血压检测', states: measurementStates.filter(([state]) => !state.startsWith('partial')) },
@@ -44,7 +44,7 @@ export function statePreviewRoute(route, state) {
 export const statePreviews = Object.fromEntries(previewGroups.flatMap((group) => group.states
   .filter(([state]) => state !== 'success' || group.route.endsWith('-measurement'))
   .map(([state, label]) => {
-    const dataPage = group.route === 'home' || group.route === 'history';
+    const dataPage = group.route === 'home' || group.route === 'trends';
     const dataState = group.route === 'home' && (state === 'failed' || state === 'refresh-failed') ? 'empty' : state;
     const feedback = group.route === 'home' && state === 'failed'
       ? { message: '数据获取失败，请稍后重试', tone: 'error' }

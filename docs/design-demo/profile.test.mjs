@@ -44,11 +44,16 @@ test('主动清空可空字段用 null，性别恢复未知用 0，缺席体重�
   assert.equal(applyProfilePatch(original, patch).weightKg, '60');
 });
 
-test('未填写病史和可空资料不产生否定回答或无意义清空', () => {
+test('默认无病史和可空资料未修改时不产生无意义差量，缺席病史改不清楚也不产生否定回答', () => {
   const original = initialProfile();
-  const patch = createProfilePatch(form({ name: '小安', gender: '0', birthDate: '', heightCm: '', weightKg: '', medicalHistory: '', isDiabetic: 'unknown' }), original);
-  assert.deepEqual(patch, {});
-  assert.deepEqual(applyProfilePatch(original, patch).historyJson, {});
+  const unchangedPatch = createProfilePatch(form({ name: '小安', gender: '0', birthDate: '', heightCm: '', weightKg: '', medicalHistory: '', isHypertensive: 'false', isDiabetic: 'false' }), original);
+  assert.deepEqual(unchangedPatch, {});
+  assert.deepEqual(applyProfilePatch(original, unchangedPatch).historyJson, { isHypertensive: false, isDiabetic: false });
+
+  const emptyHistory = { ...original, historyJson: {} };
+  const unknownPatch = createProfilePatch(form({ isDiabetic: 'unknown' }), emptyHistory);
+  assert.deepEqual(unknownPatch, {});
+  assert.deepEqual(applyProfilePatch(emptyHistory, unknownPatch).historyJson, {});
 });
 
 test('数字格式变化不覆盖已有值，真正的数值修改仍提交', () => {
