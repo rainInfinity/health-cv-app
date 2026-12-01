@@ -45,6 +45,12 @@ export class PassiveCaptureClient {
     return this.native.getNotificationSettings()
   }
 
+  /** 查询当前应用是否已加入系统忽略电池优化白名单，不触发系统弹窗或启动服务。 */
+  isIgnoringBatteryOptimizations(): boolean {
+    this.ensureAndroid()
+    return this.native.isIgnoringBatteryOptimizations()
+  }
+
   /** 保存未启用时生效的周期和正式测量时长配置。 */
   async setConfig(config: PassiveCaptureConfig): Promise<void> {
     this.unwrap(await this.native.setConfig(config))

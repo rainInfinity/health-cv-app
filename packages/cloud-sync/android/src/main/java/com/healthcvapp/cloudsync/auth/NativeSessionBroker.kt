@@ -136,7 +136,7 @@ class NativeSessionBroker internal constructor(
         "restore" -> restore()
         "login" -> login(payload)
         "register" -> api("auth/register", payload)
-        "logout" -> logout()
+        "logout" -> logout(payload.optBoolean("skipRemote"))
         "lease" -> synchronized(lock) { leaseLocked(payload.getLong("generation")) }
         "refresh" -> {
           refresh(payload.getLong("generation"), payload.getLong("credentialVersion"))
@@ -385,7 +385,7 @@ class NativeSessionBroker internal constructor(
     closeRevokedResources(retired)
   }
 
-  private suspend fun logout(): JSONObject {
+  private suspend fun logout(skipRemote: Boolean = false): JSONObject {
     val previous: JSONObject?
     val pending: Deferred<JSONObject>?
     val logoutUrl: okhttp3.HttpUrl
@@ -413,12 +413,16 @@ class NativeSessionBroker internal constructor(
         "failed"
       }
     }
-    // 刷新可能已经轮换。只用于撤销，不将迟到令牌发布或落盘。
-    val latest = try { pending?.await() ?: previous } catch (_: Exception) { previous }
-    val remote = if (latest == null) "not-attempted" else try {
-      api("auth/logout", JSONObject().put("refreshToken", latest.getString("refreshToken")), tracked = false, frozenUrl = logoutUrl)
-      "confirmed"
-    } catch (_: Exception) { "unconfirmed" }
+    val remote = if (skipRemote) {
+      "not-attempted"
+    } else {
+      // 刷新可能已经轮换。只用于撤销，不将迟到令牌发布或落盘。
+      val latest = try { pending?.await() ?: previous } catch (_: Exception) { previous }
+      if (latest == null) "not-attempted" else try {
+        api("auth/logout", JSONObject().put("refreshToken", latest.getString("refreshToken")), tracked = false, frozenUrl = logoutUrl)
+        "confirmed"
+      } catch (_: Exception) { "unconfirmed" }
+    }
     changed()
     return JSONObject().put("credentialDeletion", deletion).put("remoteRevocation", remote).put("acquisitionClosure", closure)
   }

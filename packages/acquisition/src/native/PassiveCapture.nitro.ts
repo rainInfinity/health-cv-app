@@ -82,6 +82,8 @@ export interface PassiveCapture extends HybridObject<{ android: 'kotlin' }> {
   getSnapshot(): PassiveCaptureSnapshot
   /** 查询系统通知开关与既有渠道，不创建渠道或启动服务。 */
   getNotificationSettings(): PassiveCaptureNotificationSettings
+  /** 查询当前应用是否已忽略系统电池优化；Android 6.0 以下无需授权返回 true。 */
+  isIgnoringBatteryOptimizations(): boolean
   setConfig(config: PassiveCaptureConfig): Promise<PassiveCaptureCommandResult>
   /** 服务关闭时设置产品归属；null JSON 表示独立本地模式。 */
   setProductContext(contextJson: string): Promise<PassiveCaptureCommandResult>

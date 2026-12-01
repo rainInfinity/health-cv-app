@@ -274,4 +274,27 @@ class NativeSessionBrokerTest {
     }
     assertEquals(4, server.requestCount)
   }
+
+  @Test fun logoutWithSkipRemoteRevokesLocalSessionWithoutRemoteLogoutRequest() = runBlocking {
+    seed()
+    server.enqueue(ok(account()))
+    success(broker.command("restore", JSONObject()))
+    events.clear()
+    val requestsBefore = server.requestCount
+    val previousGeneration = broker.snapshot().getLong("generation")
+    broker.addRevocationListener { events.add("cancel-sync") }
+
+    val reply = success(broker.command("logout", JSONObject().put("skipRemote", true)))
+    val data = reply.getJSONObject("data")
+
+    assertEquals("anonymous", broker.snapshot().getString("status"))
+    assertEquals(previousGeneration + 1, broker.snapshot().getLong("generation"))
+    assertEquals("succeeded", data.getString("credentialDeletion"))
+    assertEquals("not-attempted", data.getString("remoteRevocation"))
+    assertEquals("succeeded", data.getString("acquisitionClosure"))
+    assertEquals(requestsBefore, server.requestCount)
+    assertEquals(listOf("revoke", "cancel-sync", "close"), events.filter { it in listOf("revoke", "cancel-sync", "close") })
+    assertNull(store.read(scopeKey())!!.optJSONObject("tokens"))
+    assertTrue(store.read(scopeKey())!!.getBoolean("revoked"))
+  }
 }

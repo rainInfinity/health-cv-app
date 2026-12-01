@@ -2,6 +2,8 @@
 
 package com.margelo.nitro.acquisition
 
+import android.os.Build
+import android.os.PowerManager
 import com.margelo.nitro.NitroModules
 import com.margelo.nitro.core.Promise
 import com.healthcvapp.acquisition.passive.runtime.PassiveCaptureRuntimes
@@ -17,6 +19,15 @@ class HybridPassiveCapture : HybridPassiveCaptureSpec() {
   /** 查询通知系统状态，不创建渠道或启用被动服务。 */
   override fun getNotificationSettings(): PassiveCaptureNotificationSettings =
     PassiveCaptureNotifications.settingsSnapshot(context)
+
+  /** 查询当前应用是否已忽略系统电池优化；Android 6.0 以下无需授权并返回 true。 */
+  override fun isIgnoringBatteryOptimizations(): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+    val powerManager = checkNotNull(context.getSystemService(PowerManager::class.java)) {
+      "PowerManager service is unavailable"
+    }
+    return powerManager.isIgnoringBatteryOptimizations(context.packageName)
+  }
 
   /** 返回原生服务快照，不根据保存的用户偏好推断运行状态。 */
   override fun getSnapshot(): PassiveCaptureSnapshot = runtime.getSnapshot()
