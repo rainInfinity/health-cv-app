@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 应用与工程 | React Native、TypeScript、pnpm workspace | 应用位于 `apps/native`；已有 `acquisition`、`cloud-client` 包，`measurement` 包尚未实施。 |
 | 原生构建 | Expo development build、Prebuild / CNG | 本地构建优先；自研采集不能使用 Expo Go，宿主定制由配置和插件维护。 |
-| 导航 | React Navigation native-stack 与 bottom-tabs | 根栈、产品 Tab 和开发子栈；当前应用固定竖屏。 |
+| 导航 | React Navigation native-stack 与 bottom-tabs | 根栈与四个产品 Tab；当前应用固定竖屏。 |
 | 原生绑定 | Nitro Modules 与 Nitrogen | 采集控制、快照、视图；与相机实现及 Expo 工具链分别决策。 |
 | Android 相机 | Kotlin、CameraX | 相机 PPG、主动及被动面部 RPPG；被动新会话不录像，旧视频独立查询。 |
 | Android 传感器 | Kotlin `SensorManager` | 加速度计、陀螺仪、磁力计和重力独立控制并写 CSV。 |

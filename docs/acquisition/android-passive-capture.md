@@ -4,7 +4,7 @@
 
 只有用户明确启用并满足相机、通知条件后，Android 前台服务才等待新的真实解锁机会。进入页面、读取快照、保存配置或收到深链都不会启用服务；离页只解除 UI 订阅，不停止服务。拒绝相机、拒绝通知或关闭通知渠道分别报告 `CAMERA_PERMISSION_DENIED`、`NOTIFICATION_PERMISSION_DENIED`、`NOTIFICATION_CHANNEL_DISABLED`，不会启动服务或打开相机。系统未在限定时间确认服务启动时报告 `FOREGROUND_SERVICE_START_TIMEOUT`，不假报运行中。
 
-产品无扰启用前须确认登录身份和匹配模型，调用 `setProductContext({ serviceBaseUrl, channel, userId })` 固定归属；原生实际启用及每次真实解锁再次校验认证资格和撤权代次。运行中的 Dev 本地服务不能被产品接管，需先明确关闭。独立 Dev 使用 `setProductContext()` 清空产品模式，保留不登录、不上传的本地能力。
+产品无扰启用前须确认登录身份和匹配模型，调用 `setProductContext({ serviceBaseUrl, channel, userId })` 固定归属；原生实际启用及每次真实解锁再次校验认证资格和撤权代次。运行中的无归属本地服务不能被产品接管，需先明确关闭；底层客户端保留 `setProductContext()` 清空产品上下文的协议，应用层已移除独立开发 Tab 入口。
 
 厂商后台设置与 Android 运行时权限分开，应用不能通用地读取或授予。启用按钮提供后台设置引导，用户确认已设置或不适用后才继续授权。Honor 的“允许后台活动”等设置需用户手动管理，不能据此保证其他机型的后台相机行为。
 
@@ -20,7 +20,7 @@
 
 ## 共用内核与独立生命周期
 
-服务在自身生命周期下创建共用 `RPPGSession`，复用主动 RPPG 的算法与结果存储，各会话的状态、配置、算法实例和相机租约独立。CameraX 仅绑定 `ImageAnalysis`，不创建 `Preview`、隐藏 `Surface`、视频临时文件或 JavaScript 实时波形订阅；不录音。正常产品产物交给独立后台同步，Dev 本地产物不交付。
+服务在自身生命周期下创建共用 `RPPGSession`，复用主动 RPPG 的算法与结果存储，各会话的状态、配置、算法实例和相机租约独立。CameraX 仅绑定 `ImageAnalysis`，不创建 `Preview`、隐藏 `Surface`、视频临时文件或 JavaScript 实时波形订阅；不录音。正常产品产物交给独立后台同步，无产品上下文的本地产物不交付。
 
 会话启动时开始有界观察计时，默认上限 5 秒，包含相机绑定时间。连续满足共用就绪条件后才开始正式计时；观察帧不回填。正式目标从就绪状态转换的单调时刻起算；丢脸或 ROI 失效时不复用旧颜色样本，按共用算法切段，但不延长截止时刻。
 
@@ -55,11 +55,11 @@ RPPG 文件路径、字段、时间精度、完整发布条件及全部合法终
 
 `PassiveCaptureClient` 提供服务快照、通知设置、启停和配置保存；`listArtifacts()` 返回共用 `RPPGArtifact`，包含来源、终止原因、信号结论、样本计数及文件引用。被动来源为 `passive`。新v2会话包含 `session.json/pulse.csv/hr.csv/beat.csv`；旧v1三件套仍可查，不补造逐搏序列。
 
-`listVideoArtifacts()` 独立查询升级前已完成且可读的 `PassiveVideoArtifact`，保留真实宽高、时长、大小和内部 `files/passive-capture/<sessionId>/video.mp4` 路径。旧视频仅供历史查询，不重编码、不迁移、不删除、不转换为 RPPG，也不再生成新录像。新 RPPG 结果保存在 `Android/data/com.healthcvapp.mobile/files/acquisition/rppg/`，查询合并已有内部结果；仅新的可信正常产品四文件具备同步资格，旧文件与本地 Dev 不自动补传，所有文件不自动清理。外部目录不需要新增存储权限，卸载仍会删除，不等于公共共享存储。
+`listVideoArtifacts()` 独立查询升级前已完成且可读的 `PassiveVideoArtifact`，保留真实宽高、时长、大小和内部 `files/passive-capture/<sessionId>/video.mp4` 路径。旧视频仅供历史查询，不重编码、不迁移、不删除、不转换为 RPPG，也不再生成新录像。新 RPPG 结果保存在 `Android/data/com.healthcvapp.mobile/files/acquisition/rppg/`，查询合并已有内部结果；仅新的可信正常产品四文件具备同步资格，旧文件与无归属本地产物不自动补传，所有文件不自动清理。外部目录不需要新增存储权限，卸载仍会删除，不等于公共共享存储。
 
 公共路径和原子文件操作由 `AcquisitionPaths`／`AcquisitionFileStore` 维护；历史视频的媒体轨检查与扫描由 `PassiveVideoArtifactStore` 负责。新会话由共用 `RPPGSession`／`RPPGArtifactStore` 持有相机并发布完整结果，不经过旧视频 `Finalize` 路径。
 
-开发页“被动RPPG”按最新会话在前展示最近20条历史，包含UTC开始时间的本地显示、冻结配置、正式目标、频谱窗、有效窗口数及频谱均值。均值只对本轮完整 `hr.csv` 的有效窗口计算，无有效窗显示 `--`。逐搏序列按需展开，列出片段、相对会话首帧的秒数、bpm与RR毫秒；先对绝对纳秒作整数相减再换算，不补点或跨片段连线。旧记录无逐搏文件与新记录没有合格逐搏分别说明。每文件最多512 KiB、4096行，超限或读取失败不以部分数据冒充完整均值；记录仅供工程评估，不进入首页或云端健康历史。
+应用已移除独立「开发」Tab 与本地历史调试页；本地 RPPG 产物与旧视频仍保留在各自目录中，可供 `PassiveCaptureClient` 查询或通过 ADB 核查，不直接进入首页或云端健康历史。
 
 ## 原生后台同步与退出
 

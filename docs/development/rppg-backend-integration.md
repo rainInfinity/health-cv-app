@@ -257,7 +257,7 @@ RPPG 没有现有 PPG 算法的百分制质量分，健康记录 `quality` 应�
 - `docs/acquisition/android-rppg.md`：四文件 schema、时间、有效性与发布边界。
 - `docs/acquisition/android-passive-capture.md`：无扰生命周期及产物来源。
 - `packages/acquisition/src/native/RPPG.nitro.ts`：JS 可见类型。
-- `apps/native/src/app/rppg/rppgHistory.ts`：现有完整频谱窗口均值计算。
+- `apps/native/src/app/rppg/rppgHeartRateSummary.ts`：现有唯一有效频谱窗口均值计算。
 - `packages/cloud-client/src/apis/task.ts`：当前上传请求及任务接口。
 
 后端仓库 `health-service`：

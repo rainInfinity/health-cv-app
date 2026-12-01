@@ -7,7 +7,7 @@
 ```text
 apps/native/
 ├── src/app/          # 启动、导航、认证、查询、偏好及原生能力组装
-├── src/pages/        # home、features、history、user、measurement、dev 页面
+├── src/pages/        # home、features、history、user、measurement 页面
 ├── src/shared/       # 已复用组件、图形和主题
 ├── assets/           # 品牌与操作图片
 ├── plugins/          # Expo 宿主配置插件
@@ -28,11 +28,11 @@ packages/
 
 | 模块 | 职责 |
 | --- | --- |
-| `bootstrap.ts`、`runtime-config.ts`、`providers/` | 读取显式服务配置，组装云端客户端、原生认证投影、QueryClient、测量依赖、主题和反馈；缺配置时保留独立开发本地能力，产品云端测量不可启动。 |
-| `navigation/`、`startup/` | 根栈、产品 Tab、开发子栈、静态开屏、两步引导、深链与相机离页守卫。 |
+| `bootstrap.ts`、`runtime-config.ts`、`providers/` | 读取显式服务配置，组装云端客户端、原生认证投影、QueryClient、测量依赖、主题和反馈；缺配置时产品云端测量不可启动。 |
+| `navigation/`、`startup/` | 根栈、四个产品 Tab、静态开屏、两步引导、深链与相机离页守卫。 |
 | `auth/`、`query/` | 认证恢复、刷新与退出；按认证代次隔离的资料、模型、任务及健康查询；健康区间的整段分页与失效，不存完整采样。 |
 | `i18n/`、`preferences/`、`storage/` | 文案与格式化、小型非敏感偏好及 MMKV 存储引擎；注册引擎后再创建持久化 Store。当前产品固定简体中文。 |
-| `acquisition.ts`、`sensors.ts`、`passive-capture.ts` | 原生客户端与低频状态组装，不缓存完整采样或接管原生生命周期。 |
+| `sensors.ts`、`passive-capture.ts` | 传感器硬件客户端（供权限能力检查）与被动采集低频状态组装，不缓存完整采样或接管原生生命周期。 |
 | `measurement/`、`rppg/` | 入口及操作图片、身份／用途／显式场景门控、同轮采集后的创建／顺序上传／自动提交、可见任务观察和真实报告适配；本地 RPPG 摘要与有界脉搏仍独立，不据采集事实直接产生健康记录。 |
 
 Android 令牌由 `cloud-sync` 的唯一原生会话 broker 通过 Keystore 加密内部记录保存，普通 Store 不保存密码或令牌；Expo SecureStore 只用于受控读取和清理升级前凭据。认证代次、单飞刷新、退出及安全交接见[认证会话](../development/native-auth-session.md)。
@@ -41,8 +41,7 @@ Android 令牌由 `cloud-sync` 的唯一原生会话 broker 通过 Keystore 加�
 
 - `home`：首页、开屏和引导；首页首次无缓存时读取受保护最新记录，提供下拉刷新，并通过新有效记录的查询键失效更新缓存，不因返回或聚焦自动重取；加载圈随原内容尺寸变化，失败后清空可见旧值。指标直接进入对应北京时间当日历史，不保留指标详情中转。`features`：按面部、指尖、指尖＋胸口提供入口，接触式统一门控。
 - `measurement`：准备、声音确认、真实采集、云端阶段及报告。覆盖、IMU 准入、正式时钟和联合文件屏障仍归原生；页面不能按动画或倒计时推进业务成功。共用失败正文区分检测、获取及创建失败，报告和局部波形分别管理加载与失败，不提供失败详细报告或样例兜底。
-- `user`：认证、权限和语言说明；`history`：真实完整健康区间、全区间趋势统计及原有记录／详情。首次读取和刷新共用页面加载，任一读取失败统一为页面失败及当前区间重新获取，不使用 Toast；旧完整缓存不在加载或失败时展示。不新增算法版本分组或说明，风险不生成趋势或均值。
-- `dev`：主动 PPG、主动 RPPG、被动采集、传感器及反馈等工程操作入口，不代表正式产品结果。
+- `user`：认证、权限、个人资料、意见反馈、关于与语言设置；`history`：真实完整健康区间、全区间趋势统计及记录／详情。首次读取和刷新共用页面加载，任一读取失败统一为页面失败及当前区间重新获取，不使用 Toast；旧完整缓存不在加载或失败时展示。不新增算法版本分组或说明，风险不生成趋势或均值。
 
 页面负责组合、交互入口与展示；Hook 负责订阅、展示映射和局部状态。不在页面直接调用 Axios、读写采集文件或串联上传与云端处理，也不增加只有转发作用的 Hook／桥接层。
 
@@ -100,7 +99,7 @@ Axios 负责传输、超时、取消、封套解包和结构化错误；不刷�
 
 ## 原生持久同步：`packages/cloud-sync`
 
-公开 TypeScript 入口提供配置、认证命令／快照、当前账号同步列表、恢复、终态核对、低频订阅及 `collectClientMetadata()`；元数据调用返回类型化对象或 `null`，不向调用方暴露桥内 JSON 字符串。Nitro 桥不拥有网络任务生命周期。Android `ContentProvider` 在 React 启动前注册 `RPPGDeliveries` 接收者，进程启动和恢复补扫具有可信本地上下文的正常四文件；旧产物及独立 Dev 会话不补归属。
+公开 TypeScript 入口提供配置、认证命令／快照、当前账号同步列表、恢复、终态核对、低频订阅及 `collectClientMetadata()`；元数据调用返回类型化对象或 `null`，不向调用方暴露桥内 JSON 字符串。Nitro 桥不拥有网络任务生命周期。Android `ContentProvider` 在 React 启动前注册 `RPPGDeliveries` 接收者，进程启动和恢复补扫具有可信本地上下文的正常四文件；旧产物及无产品上下文的本地会话不补归属。
 
 | 原生实现 | 职责 |
 | --- | --- |

@@ -170,7 +170,7 @@ const page: Rsp.Measurements.MeasurementPage =
 
 ### Android RPPG 原生同步
 
-产品主动／无扰分别精确选择目录 `rppg.active.offline.hr`／`rppg.passive.offline.hr` 的真实非示例模型，核对必需输入 `session/pulse/hr/beat`。原生用文件流顺序上传 `session.json`、`pulse.csv`、`hr.csv`、`beat.csv`，逐份持久保存匹配的回执，四份确认后才提交 `face`、原生来源和实际时长。采集前固定账号归属；旧无归属产物、Dev 本地模式及中断会话不登记。
+产品主动／无扰分别精确选择目录 `rppg.active.offline.hr`／`rppg.passive.offline.hr` 的真实非示例模型，核对必需输入 `session/pulse/hr/beat`。原生用文件流顺序上传 `session.json`、`pulse.csv`、`hr.csv`、`beat.csv`，逐份持久保存匹配的回执，四份确认后才提交 `face`、原生来源和实际时长。采集前固定账号归属；旧无归属产物、无产品上下文的本地模式及中断会话不登记。
 
 创建请求前保存意图，响应后立即保存 taskId；创建回执未知不自动重建或按列表认领。已知 taskId 恢复先查详情：DRAFT 才续传缺回执的原文件；SUBMITTED／RUNNING 不再写入；终态不重放。提交未知及 409 先查原任务，版本冲突不创建替代项。同名重传可能增加文件历史，不能承诺精确一次。进度保存在原账号 SQLite 记录，不含凭据或完整结果；退出暂停，原账号重新确认登录才恢复，不自动启用无扰。
 

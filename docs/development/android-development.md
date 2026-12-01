@@ -42,7 +42,7 @@ pnpm --filter @health-cv-app/native run android:release
 adb -s <device-serial> install -r apps/native/android/app/build/outputs/apk/release/app-release.apk
 ```
 
-脚本生成 Nitrogen 绑定后以 `NODE_ENV=production` 执行 `assembleRelease`，APK 路径如上。Release bundle 使用 Expo 的环境加载规则：进程环境变量优先，文件优先级为 `.env.production.local`、`.env.local`、`.env.production`、`.env`；脚本清除 Gradle 子进程的 `CI`，使用一次性 daemon。环境文件改变后重新构建，不能只重装旧 APK。热更新必须与目标 Release 基准使用相同的服务地址、渠道及 Pushy 公开 appKey，不向旧基准下发依赖新原生网络策略的更新。
+脚本生成 Nitrogen 绑定后以 `NODE_ENV=production` 执行 `assembleRelease`，APK 路径如上。Release bundle 使用 Expo 的环境加载规则：进程环境变量优先，文件优先级为 `.env.production.local`、`.env.local`、`.env.production`、`.env`；脚本清除 Gradle 子进程的 `CI`，使用一次性 daemon。环境文件改变后重新构建，不能只重装旧 APK。热更新必须与目标 Release 基准使用相同的服务地址、渠道及 Pushy 公开 appKey，不向旧基准下发依赖新原生网络策略的更新。**若当前版本号已在 Pushy 登记基准，禁止用同一版本号重打 Release APK 并覆盖安装到真机测试纯 JS 改动**（会导致内置 `bundleHash` 与已登记基准不一致）；基准归档与真机验证规则见 [Android Pushy 上传与发布](pushy-release.md)。
 
 当前 Release 与 Debug 都使用 `debug.keystore`，仅供内部安装，不是正式发布签名。相同签名覆盖安装可保留数据；不要为解决连接问题随意卸载、清数据或清除 AVD 用户数据，以免丢失应用专属外部目录及已有内部目录中的采集文件。
 
@@ -74,46 +74,38 @@ adb -s <device-serial> shell am start -W -a android.intent.action.VIEW \
 - **连接状态：** 先检查 `adb devices -l` 与 `adb -s <device-serial> reverse --list`。APK 构建完成不等于 JS 项目已加载。
 - **手动唤起：** 可用 `adb -s <device-serial> shell monkey -p com.healthcvapp.mobile 1` 打开已安装应用；Debug 仍需在开发客户端连接 Metro。
 - **Maven 网络：** `apps/native/plugins/with-aliyun-gradle-repositories.js` 与 `patches/` 为 included build、插件及子项目依赖添加 Aliyun 前置镜像，官方仓库作为后备。Google Maven 可访问时镜像配置也仍生效；排查依赖下载时应同时检查网络、镜像和锁定补丁，而非只改生成宿主。
-- **业务深链：** `healthcvapp://passive-capture` 指向开发栈的被动页，不启用服务。Expo Development Client 冷启动会先进入开发启动器，连接 Metro 时原 URL 可能丢失，不能替代独立 Release 的冷启动检查；运行中暖链接与冷启动分开处理。
+- **业务深链：** `healthcvapp://passive-capture` 指向产品功能页（`ProductTabs -> Features`），不启用服务。Expo Development Client 冷启动会先进入开发启动器，连接 Metro 时原 URL 可能丢失，不能替代独立 Release 的冷启动检查；运行中暖链接与冷启动分开处理。
 
 ## 现行入口与最短操作
 
-启动入口是 `RootNavigator` 的 `Startup`，随后按引导状态进入产品流程，不是默认采集页。产品 Tab 与开发子栈定义在 `apps/native/src/app/navigation/`，调试页面位于 `apps/native/src/pages/dev/`。“开发”首页是“验证入口”，本地采集不要求登录、服务地址或渠道。
+启动入口是 `RootNavigator` 的 `Startup`，随后按引导状态进入产品流程，不是默认采集页。四个底部产品 Tab 定义在 `apps/native/src/app/navigation/`，应用已移除独立「开发」Tab 与 `pages/dev/` 调试页；底层采集与传感器能力仍由 `packages/acquisition` 提供。
 
 | 入口 | 操作与边界 |
 | --- | --- |
-| “功能”→“面部检测／面部心率”→准备与声音确认→面部心率检测 | 已选择“以后不再提示”时直接进入检测页，不显示准备页或声音提醒。真实原生 RPPG 进入保持 `--`、00:00 和空曲线；明确开始后才授权、挂载预览并打开／开始会话。平均只使用有效频谱窗，逐搏初步值不填入平均；不写入首页或健康历史。 |
-| 产品“指尖检测” | 明确进入后授权并准备后摄与补光，真实覆盖稳定后自动正式采集三十秒；只展示本轮脉搏，不产生健康指标。返回等待本轮完整关闭，不停止其他所有者。 |
-| “开发”→“验证入口”→“面部脉搏” | `RPPGScreen`：显式授权→打开前摄预览→开始人脸观察→等待正式测量结束或停止→刷新本地产物。 |
-| “开发”→“验证入口”→“主动” | `AcquisitionScreen`：原生相机 PPG 的配置、分块与双 CSV 操作，不等同于产品指尖页。 |
-| “开发”→“验证入口”→“被动 RPPG” | `PassiveCaptureScreen`：保存周期／正式时长→确认后台设置并授权启用→真实解锁→查询 RPPG 结果；历史视频单列查询。 |
-| “开发”→“验证入口”→“传感” | `SensorCaptureScreen`：查看四种能力→输入整数微秒间隔→按类型开始→停止并保存。 |
+| “功能”→“面部检测”→准备与声音确认→面部心率检测 | 已选择“以后不再提示”时直接进入检测页，不显示准备页或声音提醒。真实原生 RPPG 进入保持 `--`、00:00 和空曲线；明确开始后才授权、挂载预览并打开／开始会话。平均只使用有效频谱窗，逐搏初步值不填入平均；正常定稿后由独立原生同步提交，不直接由本地预览均值写入首页或健康历史。 |
+| “功能”→“指尖检测”→准备与声音确认→指尖检测 | 明确进入后授权并准备后摄与补光，真实覆盖稳定后自动正式采集三十秒；采集与文件收尾后自动进入云端流程。返回等待本轮完整关闭，不停止其他所有者。 |
+| “功能”→“指尖＋胸口”→准备与声音确认→血压检测 | 明确进入后依次完成指尖覆盖与贴胸联合准入，正式采集三十秒后自动进入云端流程；返回等待本轮相机、IMU 及文件完整关闭。 |
+| “功能”→“无扰心率检测”右侧开关 | 需登录并核对匹配模型与后台设置说明，确认并授权后启用无扰服务；点击系统通知（`healthcvapp://passive-capture`）返回功能页且不自动启用。 |
 
 ### 主动 RPPG
 
-进入 Dev 页面不申请相机权限或打开相机，纵向列表可滚动到操作区。依次点击“显式请求相机权限”“打开前摄预览”“开始人脸观察”；就绪条件连续满足后才正式计时。预览 host 布局完成不代表 CameraX 已开始输出图像。
+进入产品面部检测页不自动申请相机权限或打开相机；明确点击开始后才授权、挂载预览并开始观察，就绪条件连续满足后才正式计时。预览 host 布局完成不代表 CameraX 已开始输出图像。
 
-测量可自动结束或用“停止并完成本地产物”提前收尾；刷新本地产物读取完整发布引用。无有效心率时保留空值和拒绝原因，不解释为 0 bpm。逐搏初步值与频谱平均独立；6–10 秒仅为体验目标，不保证出值。协议、算法和文件 schema 统一见 [Android RPPG 采集说明](../acquisition/android-rppg.md)。
+测量在正式时长到达后自动结束，也可提前停止或离页收尾。无有效心率时保留空值和拒绝原因，不解释为 0 bpm。逐搏初步值与频谱平均独立；6–10 秒仅为体验目标，不保证出值。协议、算法和文件 schema 统一见 [Android RPPG 采集说明](../acquisition/android-rppg.md)。
 
-产品与 Dev 主动页离开前均等待在途命令、相机／模型关闭和文件收尾；关闭失败应保留错误而非假报离开成功。已关闭客户端不复用，Dev 回页创建新 runtime。`PreviewView` 使用 PERFORMANCE／SurfaceView 时，关闭再打开应同时观察预览与分析帧恢复，不能只看页面状态。
-
-Dev 共享按钮暴露文字名称与禁用／忙碌状态，进度有 `progressbar` 数值，错误有 alert 语义，波形有图片标签；相机预览不作为辅助技术图像暴露。操作时依赖文字状态而非颜色，TalkBack 顺序与最新 UI 的实际可用性需单独检查。
+主动页离开前等待在途命令、相机／模型关闭和文件收尾；关闭失败应保留错误而非假报离开成功。已关闭客户端不复用。`PreviewView` 使用 PERFORMANCE／SurfaceView 时，关闭再打开应同时观察预览与分析帧恢复，不能只看页面状态。
 
 ### 原生相机 PPG
 
-1. 显式请求相机权限，枚举并选择 camera ID；枚举／查询不打开相机或创建会话。
-2. 输入 Preview + YUV 候选宽高（px）与目标 FPS，查询所选相机能力和组合。改相机、尺寸或 FPS 后重新查询；`unknown` 不等于支持，也不等于明确不支持。
-3. 按能力填写曝光时间（ns）、ISO、自动曝光补偿索引、白平衡、对焦距离（屈光度）、torch 及 `[rows, columns]` 网格。补偿 EV 为索引乘设备步长；不要把 EV 值直接当索引。
-4. 打开已选配置，核对冻结请求／提交配置、调整项、实际几何／观测 FPS 和锁状态，再开始采集；停止并保存后关闭相机。打开周期内不能编辑配置，改变参数须关闭重开。
-5. 核查单块 `[1,1]`、上下条带 `[N,1]`、左右条带 `[1,N]` 或非方形 `[2,3]` 时，PPG 每帧行数为块数，frame 文件每帧一行；按精确 `timestampFrame` 配对，不能按两个文件行号比较。
+应用已移除独立的相机参数调试页；产品指尖与血压页面通过 `AcquisitionClient` 按真实后摄能力自动构建冻结配置并执行采集，采集文件核查见下文“采集文件与资源核查”。
 
 权限拒绝场景可先执行 `adb -s <device-serial> shell pm revoke com.healthcvapp.mobile android.permission.CAMERA`，再在应用中显式请求并拒绝；需要恢复时由用户在系统设置或授权界面处理。详细配置、锁定／解锁失败和文件协议见 [相机 PPG 协议](../acquisition/android-ppg.md)。
 
 ### 被动 RPPG
 
-进入页面只读快照和本地结果，离页不停止服务。`intervalSeconds` 在Debug默认30秒，Release默认600秒；`measurementDurationSeconds` 默认12秒，观察上限默认5秒；主动仍30秒，两种方式共用3秒频谱窗与1秒步长，SNR门槛保持3 dB。完整频谱首窗理想连续输入约需6.5秒，短时长或输入断段不保证有结果。
+进入功能页只读快照，离页不停止服务。`intervalSeconds` 在Debug默认30秒，Release默认600秒；`measurementDurationSeconds` 默认12秒，观察上限默认5秒；主动仍30秒，两种方式共用3秒频谱窗与1秒步长，SNR门槛保持3 dB。完整频谱首窗理想连续输入约需6.5秒，短时长或输入断段不保证有结果。
 
-明确点击“授权并启用无扰采集”，按系统界面处理 `CAMERA`、`POST_NOTIFICATIONS` 与“无扰式采集状态”渠道。厂商后台设置不能自动授予；Honor 等机型按页面引导手动设置，不把该设置当作通用 Android 权限。
+打开功能页“无扰心率检测”开关后，按说明与系统界面处理 `CAMERA`、`POST_NOTIFICATIONS` 与“无扰式采集状态”渠道。厂商后台设置不能自动授予；Honor 等机型按页面引导手动设置，不把该设置当作通用 Android 权限。
 
 服务等待时相机关闭；真实解锁且周期满足时才启动无预览分析。模拟器可使用真实系统输入，不伪造 `USER_PRESENT` 广播：
 
@@ -123,11 +115,11 @@ adb -s <device-serial> shell input keyevent 224
 adb -s <device-serial> shell input keyevent 82
 ```
 
-若keyguard未解除，需在模拟器窗口手动上滑／解锁。短周期只用于操作检查，不能替代600秒发布周期。通知“关闭无扰采集”停止服务；系统停止或进程重启后需重新启用。开发页“被动RPPG心率历史”按最新会话在前展示最近20条：本轮有效频谱窗口均值、有效／总窗口数、冻结配置和时长；可展开逐搏序列，读取相对首帧时间、bpm及RR。旧记录无逐搏历史会明确说明；无有效窗口显示 `--`。新v2结果包含 `session.json/pulse.csv/hr.csv/beat.csv`，旧三件套与视频仍可查询，不重算或删除；文件schema见[被动采集协议](../acquisition/android-passive-capture.md)。
+若keyguard未解除，需在模拟器窗口手动上滑／解锁。短周期只用于操作检查，不能替代600秒发布周期。通知“关闭无扰采集”停止服务；系统停止或进程重启后需重新启用。新v2结果包含 `session.json/pulse.csv/hr.csv/beat.csv`，旧三件套与视频仍保留在原目录不重算或删除，可通过 ADB 核查；文件schema见[被动采集协议](../acquisition/android-passive-capture.md)。
 
 ### 传感器与模拟器输入
 
-按类型输入 5,000–1,000,000 μs 的整数间隔并开始／停止；请求／注册间隔不等于稳定实际采样频率。同类型只允许一个会话，不同类型可并行。切页只解除 UI 订阅，宿主进入后台会中断传感器；返回前台需手动重新开始。
+应用已移除独立传感器调试页；当前产品权限设置页通过 `SensorClient` 查询加速度计与陀螺仪真实硬件能力，血压检测复用原生加速度计与陀螺仪观测并在宿主进入后台时中断本轮会话。
 
 模拟器可向系统传感器输入非零值，数据仍由 Android `SensorManager` 回调进入原生队列：
 
@@ -265,7 +257,7 @@ emulator -avd <AVD名称> \
 - 在不同肤色／照明下检查当前 `BT601_LIMITED_V1` 颜色假设、曝光、覆盖提示与对焦；记录实际 FPS、模型延迟、流畅度、温升、耗电和持续运行表现。
 - 被动服务需实际检查发布默认10分钟等待、周期内解锁抑制、通知关闭、锁屏／系统停止及重启后不自动恢复；Debug默认30秒只用于本地测试，旧录像阶段行为不能代替当前RPPG验证。
 - 用独立参考心率仪器同步采样并建立时间对齐，分别评估逐搏值、频谱有效窗与拒绝原因；6–10 秒不是保证，缺值不等于准确、有效读数也不等于医学有效。
-- 检查有值／缺值布局、预览重开、窄屏与 TalkBack；产品面部真实路径、Dev 调试页和指尖真实采集分别检查，不能相互替代。
+- 检查有值／缺值布局、预览重开、窄屏与 TalkBack；产品面部真实路径与指尖真实采集分别检查，不能相互替代。
 
 ## 按需代码检查
 

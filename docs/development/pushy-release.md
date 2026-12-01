@@ -17,7 +17,13 @@ Pushy 用原生版本号 `packageVersion`、编译时间戳 `buildTime` 和内�
 
 当前 SDK／CLI 支持内容指纹匹配：同版本、同内置 Bundle 的重复构建可以复用基准；修改 JS、打包期环境变量或编译配置后，不能假定重建的 Bundle 仍相同。仅递增 `versionCode` 或沿用相同版本名称，不能证明两个 APK 是同一基准。
 
-**统一采用最简单的规则：一次构建，归档最终 APK，上传与实际分发／覆盖安装均使用该文件。** 上传后不要再构建一个“同版本”APK用于分发。APK 全文件 SHA-256 用于本地核对文件身份；后台内容指纹用于核对内置 Bundle，两者用途不同。
+**统一采用最简单的规则：一次构建，归档最终 APK，上传与实际分发／覆盖安装均使用该文件。** 上传后不要再构建一个“同版本”APK用于分发或临时真机测试。APK 全文件 SHA-256 用于本地核对文件身份；后台内容指纹用于核对内置 Bundle，两者用途不同。
+
+**禁止为临时真机验证而用已登记的同一原生版本号重编并覆盖安装 Release APK。** 改动 JS 后以同版本号执行 `android:release` 会产出不同的内置 `bundleHash`，该包一旦装到真机并连接 Pushy，就会立即触发「内容指纹不匹配」。纯 JS／资源改动的验证应遵循：
+- 日常开发与预验证优先使用 Android 模拟器或 Debug + Metro；
+- 需要在真机验证生产态行为时，保持设备安装对应版本的归档基准 APK（`dist/pushy/native/<原生版本>/app-release.apk`），通过发布 PPK 验证热更新；
+- 确需安装新构建的 Release APK 时，先递增 `expo.version` 与 `android.versionCode`，按“发布新原生基准”归档并登记后再安装；
+- 设备覆盖安装前先核对已装版本与 `dist/pushy/native/` 归档，禁止直接将默认输出目录 `android/app/build/outputs/apk/release/app-release.apk` 中的未归档同版本包覆盖安装到真机。
 
 ## 配置与权限边界
 
@@ -81,9 +87,16 @@ pnpm --dir apps/native exec pushy parseApk \
   'dist/pushy/native/<原生版本>/app-release.apk'
 ```
 
-### 4. 分发同一归档文件
+### 4. 上传官网归档与同源分发
 
-人工分发和设备覆盖安装均使用上一步已上传的归档 APK，不再从默认构建输出目录取包。安装是独立的设备操作，也需对应授权。
+人工分发、设备覆盖安装与官网下载均使用上一步已登记 Pushy 的同一份归档 APK，不再从默认构建输出目录取包。通过官网对外发布新原生安装包时，必须严格遵守以下顺序，避免强制更新策略下旧版本客户端无新包可下：
+
+1. 在本地完成归档与 `pushy:register`，记录真实 `packageId` 与 APK 的 64 位小写 SHA-256。
+2. 如官网静态页面有改动，在仓库根目录执行 `pnpm run website:build` 与 `pnpm run website:deploy` 部署官网包。
+3. 在仓库根目录执行 `pnpm run release:android:upload -- --apk apps/native/dist/pushy/native/<原生版本>/app-release.apk --package-id <真实packageId> --notes '<更新说明>'`，将同一份归档 APK 上传至 `health-service` 管理发布接口（`POST /api/v1/manager/releases/android`），确认官网 `/releases/android/latest.json` 与 `apkUrl` 可正常访问并下载。
+4. **最后**才在 Pushy 控制台为旧原生基准配置官网下载页 `downloadUrl`（例如测试期 `http://<IP>:<端口>/#download` 或正式 `https://<官网域名>/#download`）并将其标记为 `expired`，触发旧安装包进入强制官网更新引导。
+
+设备本地覆盖安装同样是独立操作，需对应授权：
 
 ```sh
 adb -s <device-serial> install -r \
@@ -134,7 +147,7 @@ pnpm --filter @health-cv-app/native run pushy:publish \
 
 在后台核对目标原生基准是否已绑定本次热更新，再使用安装了该归档 Release APK 的设备检查更新、下载、确认重启并核对实际变化。Debug、Metro 刷新或仅打包成功都不能作为 OTA 生效证据。
 
-客户端启动后非阻塞检查，下载和立即重启由用户决定。实际采集、文件收尾、接触式当前云端链，以及 RPPG 原生整条写链、认证刷新和可见任务观察期间禁止重载，文件间隙也不得放行；暂停且无在途项本身不永久阻塞。业务结束不自动执行此前被拒绝的重启。
+客户端启动后非阻塞检查，断网或检查失败静默放行；一旦发现兼容热更新或原生包 `expired`，统一弹出强制更新弹窗（不提供暂不更新、收起或稍后生效，非下载／非重载阶段副按钮为「退出应用」）。原生包过期优先于旧基准热更新，通过 `downloadUrl` 拉取同源 `/releases/android/latest.json` 展示版本与说明（失败静默降级为固定引导）并经系统浏览器跳转官网下载。实际采集、文件收尾、接触式当前云端链，以及 RPPG 原生整条写链、认证刷新和可见任务观察期间禁止重载，文件间隙也不得放行；暂停且无在途项本身不永久阻塞。业务结束不自动执行此前被拒绝的重启。
 
 仅用户明确立即更新时，已开启且等待中的无扰可安全关闭，并在同进程新环境前台就绪后一次性恢复；产品还须原账号资格有效，退出／换号／关闭会撤销旧恢复意图。普通启动、进程死亡及系统停止不自动恢复。新 cloud-sync 与凭据 broker 必须随新 APK 分发，不能作为旧基准的纯 JS OTA。
 

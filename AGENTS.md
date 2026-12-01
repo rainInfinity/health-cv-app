@@ -83,6 +83,8 @@
 
 - 涉及 Pushy 原生包上传登记、热更新打包发布、基准绑定、内容指纹排查或相关流程修改前，必须先阅读并遵守 [Android Pushy 上传与发布](docs/development/pushy-release.md)。
 - 上传与分发使用同一份归档 APK；纯 JS／资源更新优先走 PPK，依赖新原生能力时发布新 APK 基准。登录、上传、发布、设备安装须取得对应授权，阅读文档不视为授权。
+- **禁止为临时真机验证而用已在 Pushy 登记的同一原生版本号重新编译并覆盖安装 Release APK**（会改变内置 `bundleHash`，触发后台「内容指纹不匹配」）。纯 JS／资源改动需在真机验证时，应优先使用 Android 模拟器、Debug + Metro，或在已归档的对应原生基准 APK 上通过 Pushy PPK 验证；若确需装机运行新编译的 Release APK，必须先递增原生版本号（`expo.version` 与 `android.versionCode`）并按新基准流程归档登记。
+- 向真机覆盖安装 APK 前，先核对设备当前已装版本与 `apps/native/dist/pushy/native/` 下的归档基准，禁止直接安装默认构建输出目录（`android/app/build/outputs/apk/release/app-release.apk`）中未归档的同版本 Release 包。
 
 ### OpenSpec 编写约束
 

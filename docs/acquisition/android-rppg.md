@@ -103,11 +103,11 @@ ROI 按额头及双颊有效像素数加权得到 RGB 均值；POS 脉搏是**�
 
 原生进入 `MEASURING` 时记录 `elapsedRealtimeNanos` 起点，首次进入逻辑停止边界在同一同步域冻结 `floor((stop-start)/1_000_000)`。未进入正式测量明确为 `0`；相机关闭、算法排空、CSV／元信息收尾及重复 `stop/close` 不再改变。墙钟、目标配置、页面计时与 CSV 跨度均不能用于补造该值。
 
-产品调用方先 `await client.setProductContext({ serviceBaseUrl, channel, userId })`，再请求权限、打开预览及开始。归属不含凭据，只能在关闭设备后设置；运行中的本地 Dev 会话不能被产品接管。原生在实际命令前再次调用认证模块注册的资格校验器，并检查撤权代次；权限等待期间退出后，旧上下文不能启动产品采集。独立 Dev 显式 `setProductContext()` 清空产品模式，不会自动上传。
+产品调用方先 `await client.setProductContext({ serviceBaseUrl, channel, userId })`，再请求权限、打开预览及开始。归属不含凭据，只能在关闭设备后设置；运行中的无归属本地会话不能被产品接管。原生在实际命令前再次调用认证模块注册的资格校验器，并检查撤权代次；权限等待期间退出后，旧上下文不能启动产品采集。底层客户端保留 `setProductContext()` 清空产品上下文的本地协议（不会自动上传），应用层已移除独立开发页。
 
 每轮在正式帧绑定前将版本、sessionId、source、可选产品归属写入内部 `filesDir/rppg-context/<sessionId>.properties`；最终时长及终止原因在四文件发布前原子定稿。该记录与上传四文件分离，不改写 `session.json` 或 CSV。`RPPGArtifact.durationMs`／`localContext` 合并读取内部记录；旧 v1/v2 缺记录时均为 `null`，不把旧文件归给当前账号。上下文写入或定稿失败返回真实错误，不发布云端资格。
 
-公开 Kotlin `com.healthcvapp.acquisition.delivery.RPPGDeliveries` 由独立同步模块在原生进程启动时注册接收者。仅可信归属、已冻结实际时长、完整新 v2 四文件且 `target_duration`／`observation_timeout` 正常结束的产物，在相机租约及处理器释放后异步交付；正常无信号及零时长仍可交付，提前停止、中断、Dev 和无上下文旧产物不交付。`scan(context)` 从已发布文件与内部上下文恢复同一事实，事件不是唯一入口。交付文件名为 `session/pulse/hr/beat`；采集模块不依赖 HTTP、认证存储或同步数据库，网络不在采集／关闭锁内执行。
+公开 Kotlin `com.healthcvapp.acquisition.delivery.RPPGDeliveries` 由独立同步模块在原生进程启动时注册接收者。仅可信归属、已冻结实际时长、完整新 v2 四文件且 `target_duration`／`observation_timeout` 正常结束的产物，在相机租约及处理器释放后异步交付；正常无信号及零时长仍可交付，提前停止、中断和无上下文产物不交付。`scan(context)` 从已发布文件与内部上下文恢复同一事实，事件不是唯一入口。交付文件名为 `session/pulse/hr/beat`；采集模块不依赖 HTTP、认证存储或同步数据库，网络不在采集／关闭锁内执行。
 
 ## 实时展示批次
 
@@ -150,10 +150,10 @@ ROI 按额头及双颊有效像素数加权得到 RGB 均值；POS 脉搏是**�
 
 产品正式计时从原生 `measuring` 通知启动页面的单调经过时间，不包含授权、打开和找脸；不能直接相减 JS／原生绝对纳秒。原生负责截止、冻结实际时长和完整产物收尾，展示计时不超过目标。实时检测保留原布局及 `--` 无信号表达；正常完成后的既有状态／操作区域另行表达同步中、待同步、已提交或失败，不把同步提交当成有效心率。技术错误通过统一反馈保留恢复能力，进行中状态圈使用旋转 spin。
 
-共用频谱摘要与波形模型在 `apps/native/src/app/rppg/`，图形在 `src/shared/components/RPPGWaveform/`。产品保留本轮展示历史，每屏固定六秒，可拖动回看并回到最新；Dev 保留十五秒／300 点有界缓存。片段、漏批或时间缺口断线，不跨缺口补造波形。退出产品或 Dev 主动页都等待在途命令、`close()` 及资源屏障；已关闭客户端不复用，Dev 重新聚焦时创建新 runtime。真实指尖也注册自己的主动相机离页所有者，只关闭其本轮 PPG 资源，不调用面部 RPPG 的停止。
+共用频谱摘要与波形模型在 `apps/native/src/app/rppg/`，产品绘图组件为 `src/shared/components/PulseWaveHistory/` 与 `PulseWaveChart/`。产品保留本轮展示历史，每屏固定六秒，可拖动回看并回到最新；片段、漏批或时间缺口断线，不跨缺口补造波形。退出主动页等待在途命令、`close()` 及资源屏障；已关闭客户端不复用。真实指尖也注册自己的主动相机离页所有者，只关闭其本轮 PPG 资源，不调用面部 RPPG 的停止。
 
-`RPPGWaveform` 使用共享 `PulseWaveChart` 的 ECharts 原生 SVG 渲染器，不再手绘 SVG path。图表坐标保留原始时间和幅值，连续性检查在丢批／切段／时间缺口处插入空值，关闭跨空值连线。产品关闭 ECharts 入场和更新插值，以绝对显示时间驱动原生连续位移衔接采样批次，不让历史波峰在更新时反向跳动；拖动回看时继续采样但保持所选时间段，回到最新后恢复跟随。单基线和左侧渐隐固定在视窗上，不随曲线移动；开发诊断图保持直接更新。显示位移及纵轴缩放均不回写采集记录。指尖真实展示脉搏复用绘图组件，但会话、批次协议和数据源与 RPPG 隔离；显示流畅不代表信号有效。
+脉搏波使用共享 `PulseWaveChart` 的 ECharts 原生 SVG 渲染器，不再手绘 SVG path。图表坐标保留原始时间和幅值，连续性检查在丢批／切段／时间缺口处插入空值，关闭跨空值连线。产品关闭 ECharts 入场和更新插值，以绝对显示时间驱动原生连续位移衔接采样批次，不让历史波峰在更新时反向跳动；拖动回看时继续采样但保持所选时间段，回到最新后恢复跟随。边缘渐隐固定在视窗上，不随曲线移动；显示位移及纵轴缩放均不回写采集记录。指尖真实展示脉搏复用绘图组件，但会话、批次协议和数据源与 RPPG 隔离；显示流畅不代表信号有效。
 
 命令错误与历史会话错误分开：`RPPGSessionOperationResult.commandError` 优先保留当前显式错误，仅在命令被拒绝时回退到快照错误。成功命令不带入旧 `CAMERA_BUSY`；真实关闭失败仍阻止产品页离开。已关闭快照保留诊断历史，但不作为新的正常页面提示反复弹出。
 
-指尖产品页通过独立 `AcquisitionClient` 使用真实后摄、覆盖门控及有界脉搏，协议见 [Android 相机 PPG](android-ppg.md)，不调用面部算法；Dev 的手动 PPG 页面仍保持独立控制。模拟器素材、模型推理和工程波形均不能证明人体心率有效性。真机颜色校准、性能、有效读数布局与参考仪器对照仍需实际测量，操作见 [Android 开发手册](../development/android-development.md)。
+指尖产品页通过独立 `AcquisitionClient` 使用真实后摄、覆盖门控及有界脉搏，协议见 [Android 相机 PPG](android-ppg.md)，不调用面部算法。模拟器素材、模型推理和工程波形均不能证明人体心率有效性。真机颜色校准、性能、有效读数布局与参考仪器对照仍需实际测量，操作见 [Android 开发手册](../development/android-development.md)。
