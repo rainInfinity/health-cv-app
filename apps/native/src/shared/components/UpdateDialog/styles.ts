@@ -9,7 +9,7 @@ export { Overlay } from '@/shared/components/FeedbackDialog/styles'
 /** 仅覆盖更新表面的间距，不改变普通业务弹窗。 */
 export const DialogSurface = styled(FeedbackSurface)`
   gap: 0;
-  padding: ${({ theme }) => theme.spacing.xl + theme.spacing.xxs}px ${({ theme }) => theme.spacing.xl}px ${({ theme }) => theme.spacing.md}px;
+  padding: ${({ theme }) => theme.spacing.xl + theme.spacing.xxs}px ${({ theme }) => theme.spacing.xl}px ${({ theme }) => theme.spacing.lg}px;
   overflow: hidden;
 `
 
@@ -38,17 +38,6 @@ export const DialogTitle = styled(AppText)<{ $fontScale: number }>`
   text-align: center;
 `
 
-/** 关闭图形保持右上角定位和至少 48 dp 的触控区域。 */
-export const CloseButton = styled.Pressable`
-  position: absolute;
-  top: ${({ theme }) => theme.spacing.xs}px;
-  right: ${({ theme }) => theme.spacing.xs}px;
-  min-width: ${({ theme }) => theme.icon.touchTarget}px;
-  min-height: ${({ theme }) => theme.icon.touchTarget}px;
-  align-items: center;
-  justify-content: center;
-`
-
 /** 不主动撑高短说明，只有整体高度受限时才收缩滚动。 */
 export const UpdateBody = styled.ScrollView`
   flex-grow: 0;
@@ -59,6 +48,13 @@ export const UpdateBody = styled.ScrollView`
 export const VersionGroup = styled.View`
   align-items: center;
   gap: ${({ theme }) => theme.spacing.xxs}px;
+`
+
+/** 原生包清单不可达时展示的固定引导容器。 */
+export const FallbackGuide = styled.View`
+  padding: ${({ theme }) => theme.spacing.md}px;
+  border-radius: ${({ theme }) => theme.radius.md}px;
+  background-color: ${({ theme }) => theme.colors.brand.subtle};
 `
 
 /** 说明与版本之间保留独立分隔和内边距。 */
@@ -167,14 +163,12 @@ export const DialogActions = styled.View`
   gap: ${({ theme }) => theme.spacing.xxs}px;
 `
 
-/** 更新专用次操作不改变共享按钮的全局边框语义。 */
-export const SecondaryAction = styled.Pressable<{ $outlined: boolean }>`
+/** 更新专用次操作按钮（退出应用），保持至少 48 dp 触控目标。 */
+export const SecondaryAction = styled.Pressable`
   min-height: ${({ theme }) => theme.icon.touchTarget}px;
   align-items: center;
   justify-content: center;
   padding: ${({ theme }) => theme.spacing.xs}px;
-  border-width: ${({ $outlined }) => $outlined ? 1 : 0}px;
-  border-color: ${({ theme }) => theme.colors.border.default};
   border-radius: ${({ theme }) => theme.radius.pill}px;
-  background-color: ${({ theme, $outlined }) => $outlined ? theme.colors.surface.default : 'transparent'};
+  background-color: transparent;
 `

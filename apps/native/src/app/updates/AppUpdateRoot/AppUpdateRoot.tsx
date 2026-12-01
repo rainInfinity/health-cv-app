@@ -37,11 +37,11 @@ function UpdateFeedbackRoot({ children }: { children: ReactNode }) {
   const phase = state.phase as Exclude<AppUpdateState['phase'], 'idle' | 'checking'>
   const updateModal = visible && state.update ? {
     reloading: state.phase === 'reloading',
-    onCancel: () => coordinator.dismiss(),
     onVisibilityChange: setPresented,
     content: <UpdateDialog
+      kind={state.update.kind}
       phase={phase}
-      versionName={state.update.name}
+      versionName={state.update.kind === 'hot' ? state.update.name : state.update.version}
       description={state.update.description}
       received={state.received}
       total={state.total}
@@ -49,8 +49,8 @@ function UpdateFeedbackRoot({ children }: { children: ReactNode }) {
       busyReason={state.busyReason}
       onDownload={() => { void coordinator.download() }}
       onRestart={() => { void coordinator.restart() }}
-      onLater={() => { void coordinator.later() }}
-      onDismiss={() => coordinator.dismiss()}
+      onOpenDownload={() => { void coordinator.openDownload() }}
+      onExit={() => coordinator.exitApp()}
     />,
   } : null
   return <FeedbackHost updateModal={updateModal}>

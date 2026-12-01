@@ -1,10 +1,12 @@
-/** 统一检查、显式下载和安全重载；SDK 适配层不拥有业务状态。 */
+/** 统一检查、原生包过期解析、显式下载与安全重载；SDK 适配层不拥有业务状态。 */
 
 import type { UpdateActivityGate } from './activity'
 
-/** 更新服务返回的目标热更新，不与原生安装版本混淆。 */
-export interface UpdateMetadata {
-  /** 服务端目标版本标识。 */
+/** 热更新元数据，不与原生安装版本混淆。 */
+export interface HotUpdateInfo {
+  /** 区分热更新分支的判别字段。 */
+  kind: 'hot'
+  /** 服务端目标热更新标识。 */
   hash: string
   /** 发布者给出的热更新名称。 */
   name: string
@@ -12,12 +14,51 @@ export interface UpdateMetadata {
   description: string
 }
 
+/** 原生安装包过期引导元数据，版本与说明来自官网同源清单或静默降级为空。 */
+export interface NativeUpdateInfo {
+  /** 区分原生安装包更新分支的判别字段。 */
+  kind: 'native'
+  /** 经协议校验的官网下载地址，仅允许 http: 或 https:。 */
+  downloadUrl: string
+  /** 官网 latest.json 返回的最新原生版本号；清单不可达时为 null。 */
+  version: string | null
+  /** 官网 latest.json 拼接后的更新说明；清单不可达或为空时为空字符串。 */
+  description: string
+}
+
+/** 统一强制更新弹窗处理的更新目标联合类型。 */
+export type AppUpdateInfo = HotUpdateInfo | NativeUpdateInfo
+
+/** Pushy 检查结果中与客户端决策相关的最小字段子集。 */
+export interface PushyCheckResultLike {
+  /** 当前原生安装包是否已被标记为过期。 */
+  expired?: boolean
+  /** 原生包过期时服务端下发的外部下载页地址。 */
+  downloadUrl?: string
+  /** 当前原生基准是否存在可用热更新。 */
+  update?: boolean
+  /** 目标热更新唯一哈希。 */
+  hash?: string
+  /** 热更新展示名称。 */
+  name?: string
+  /** 热更新发布说明。 */
+  description?: string
+}
+
+/** 读取官网同源版本清单的可选注入参数。 */
+export interface NativeManifestFetchOptions {
+  /** 自定义网络请求实现，便于单测替换。 */
+  fetchImpl?: typeof fetch
+  /** 单次请求超时时间（毫秒），默认 3000 毫秒。 */
+  timeoutMs?: number
+}
+
 /** 可呈现的真实更新状态。 */
 export interface AppUpdateState {
   /** 无更新及静默检查不会弹出界面。 */
   phase: 'idle' | 'checking' | 'available' | 'downloading' | 'ready' | 'reloading' | 'error'
-  /** 已发现的更新；没有可用更新时为空。 */
-  update: UpdateMetadata | null
+  /** 已发现的更新（热更新或原生安装包）；没有可用更新时为空。 */
+  update: AppUpdateInfo | null
   /** SDK 实际收到的字节数。 */
   received: number
   /** 未知总量为空，不伪造百分比。 */
@@ -26,20 +67,22 @@ export interface AppUpdateState {
   error: string | null
   /** 真实 JS／原生活动对应的用户可读原因。 */
   busyReason: string | null
-  /** 用户可收起呈现，但不因此取消下载。 */
+  /** 存在可用更新时固定保持呈现，不可由用户收起。 */
   presented: boolean
 }
 
-/** 最小 SDK 操作接口，仅由适配层持有 Pushy 实例。 */
+/** 最小 SDK 与系统能力操作接口，仅由适配层持有 Pushy 与 RN 原生桥接。 */
 export interface UpdateDriver {
-  /** 检查兼容基准上的实际可用版本。 */
-  check(): Promise<UpdateMetadata | null>
-  /** 等待下载、补丁与校验均完成，失败返回 false 或抛出异常。 */
+  /** 检查当前安装包是否过期或存在兼容热更新。 */
+  check(): Promise<AppUpdateInfo | null>
+  /** 等待热更新下载、补丁与校验均完成，失败返回 false 或抛出异常。 */
   download(): Promise<boolean>
-  /** 立即切换会再次调用 beforeReload，失败必须抛出异常。 */
+  /** 立即切换热更新会再次调用 beforeReload，失败必须抛出异常。 */
   apply(): Promise<void>
-  /** 只登记后续环境启动，不立即重载。 */
-  later(): Promise<void>
+  /** 使用系统浏览器打开官网下载地址，失败必须抛出异常。 */
+  openDownload(url: string): Promise<void>
+  /** 退出当前应用界面。 */
+  exitApp(): void
 }
 
 /** 原生进程级准入与一次性交接操作，不依赖健康后端。 */
@@ -64,6 +107,104 @@ export interface UpdateSubscriptions {
   resume(): void
 }
 
+const DEFAULT_MANIFEST_TIMEOUT_MS = 3000
+
+/** 仅允许 http: 与 https: 协议的外部下载地址，拒绝自定义协议或非法字符串。 */
+export function isAllowedDownloadUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  const trimmed = value.trim()
+  if (trimmed.length === 0) return false
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+/** 由 Pushy 下发的官网 downloadUrl 推导同源最新原生版本清单地址。 */
+export function deriveLatestManifestUrl(downloadUrl: string): string | null {
+  if (!isAllowedDownloadUrl(downloadUrl)) return null
+  try {
+    return new URL('/releases/android/latest.json', downloadUrl.trim()).toString()
+  } catch {
+    return null
+  }
+}
+
+/** 解析同源 latest.json 中的原生版本号与更新说明；字段不合法时返回 null。 */
+export function parseLatestReleaseManifest(payload: unknown): { version: string; description: string } | null {
+  if (payload == null || typeof payload !== 'object' || Array.isArray(payload)) return null
+  const record = payload as Record<string, unknown>
+  if (typeof record.version !== 'string') return null
+  const version = record.version.trim()
+  if (version.length === 0) return null
+  if (record.notes !== undefined && !Array.isArray(record.notes)) return null
+  const lines: string[] = []
+  if (Array.isArray(record.notes)) {
+    for (const item of record.notes) {
+      if (typeof item !== 'string') return null
+      const trimmed = item.trim()
+      if (trimmed.length > 0) lines.push(trimmed)
+    }
+  }
+  return { version, description: lines.join('\n') }
+}
+
+/** 以只读无缓存和超时上限拉取同源 latest.json；任意异常均静默回退为空。 */
+export async function fetchNativeReleaseManifest(
+  downloadUrl: string,
+  options: NativeManifestFetchOptions = {},
+): Promise<{ version: string; description: string } | null> {
+  const manifestUrl = deriveLatestManifestUrl(downloadUrl)
+  const fetchImpl = options.fetchImpl ?? globalThis.fetch
+  if (manifestUrl == null || typeof fetchImpl !== 'function') return null
+
+  const timeoutMs = options.timeoutMs ?? DEFAULT_MANIFEST_TIMEOUT_MS
+  const controller = typeof AbortController === 'function' ? new AbortController() : null
+  const timer = controller != null ? setTimeout(() => controller.abort(), timeoutMs) : null
+  try {
+    const response = await fetchImpl(manifestUrl, {
+      cache: 'no-store',
+      signal: controller?.signal,
+    })
+    if (!response.ok) return null
+    const payload: unknown = await response.json()
+    return parseLatestReleaseManifest(payload)
+  } catch {
+    return null
+  } finally {
+    if (timer != null) clearTimeout(timer)
+  }
+}
+
+/** 按原生包过期优先于热更新的规则解析单次 Pushy 检查结果。 */
+export async function resolvePushyCheckResult(
+  result: PushyCheckResultLike | undefined,
+  options: NativeManifestFetchOptions = {},
+): Promise<AppUpdateInfo | null> {
+  if (result?.expired === true) {
+    if (!isAllowedDownloadUrl(result.downloadUrl)) return null
+    const downloadUrl = result.downloadUrl.trim()
+    const manifest = await fetchNativeReleaseManifest(downloadUrl, options)
+    return {
+      kind: 'native',
+      downloadUrl,
+      version: manifest?.version ?? null,
+      description: manifest?.description ?? '',
+    }
+  }
+  if (result?.update && typeof result.hash === 'string' && result.hash.length > 0) {
+    return {
+      kind: 'hot',
+      hash: result.hash,
+      name: result.name ?? result.hash,
+      description: result.description ?? '',
+    }
+  }
+  return null
+}
+
 /** 把资源与云端阶段映射为安全、明确的忙碌反馈。 */
 function busyMessage(reason: string | null): string | null {
   if (reason == null) return null
@@ -84,7 +225,7 @@ export type ManualUpdateCheckResult =
   | 'unavailable'
   | 'error'
 
-/** 公开命令同时防重；业务变为空闲只更新按钮，不执行旧重载请求。 */
+/** 公开命令同时防重；发现热更新或原生包过期后进入强制更新态，业务空闲只恢复按钮而不自动重载。 */
 export class UpdateCoordinator {
   private state: AppUpdateState = {
     phase: 'idle', update: null, received: 0, total: null,
@@ -117,13 +258,13 @@ export class UpdateCoordinator {
     return () => { this.listeners.delete(listener) }
   }
 
-  /** 启动检查不阻塞开屏；无更新和检查失败均保持静默。 */
+  /** 启动检查不阻塞开屏；无更新、未配置和网络失败均保持静默放行。 */
   async check(): Promise<void> {
     if (this.operation || this.driver == null || this.state.update != null) return
     await this.runCheck()
   }
 
-  /** 关于页显式触发检查更新；已有更新或下载中仅重新唤起弹窗，不中断在途流程。 */
+  /** 关于页显式触发检查更新；已有更新或下载中直接保持呈现，不中断在途流程。 */
   async manualCheck(): Promise<ManualUpdateCheckResult> {
     if (this.driver == null) return 'unavailable'
     if (this.state.update != null) {
@@ -137,23 +278,34 @@ export class UpdateCoordinator {
     return this.runCheck()
   }
 
+  /** 接纳 SDK 启动策略的异步解析结果并与手动检查共用单次并发锁。 */
+  adoptCheckResult(resolver: () => Promise<AppUpdateInfo | null>): Promise<void> {
+    if (this.state.update != null || this.operation) return Promise.resolve()
+    return this.executeCheck(resolver).then(() => undefined)
+  }
+
   /** 执行单次更新检查并合并并发请求，供启动静默检查与手动检查共用。 */
   private runCheck(): Promise<ManualUpdateCheckResult> {
     const driver = this.driver
     if (driver == null) return Promise.resolve('unavailable')
+    return this.executeCheck(() => driver.check())
+  }
+
+  /** 在互斥锁内运行一次检查解析并发布状态。 */
+  private executeCheck(resolver: () => Promise<AppUpdateInfo | null>): Promise<ManualUpdateCheckResult> {
     this.operation = true
     this.publish({ phase: 'checking' })
     const task = (async (): Promise<ManualUpdateCheckResult> => {
       try {
-        const update = await driver.check()
+        const update = await resolver()
         if (update == null) {
-          this.publish({ phase: 'idle' })
+          this.publish({ phase: 'idle', presented: false })
           return 'up-to-date'
         }
         this.publish({ phase: 'available', update, presented: true, error: null })
         return 'available'
       } catch {
-        this.publish({ phase: 'idle' })
+        this.publish({ phase: 'idle', presented: false })
         return 'error'
       } finally {
         this.operation = false
@@ -163,17 +315,23 @@ export class UpdateCoordinator {
     this.activeCheck = task
     return task
   }
-  /** 接纳 SDK 启动策略的检查结果；不会在下载时替换目标版本。 */
-  discovered(update: UpdateMetadata | null): void {
+
+  /** 接纳已同步解析的更新元数据；不会在下载时替换目标版本。 */
+  discovered(update: AppUpdateInfo | null): void {
     if (this.state.update != null || this.operation) return
-    this.publish(update == null ? { phase: 'idle' } : { phase: 'available', update, presented: true, error: null })
+    this.publish(update == null ? { phase: 'idle', presented: false } : { phase: 'available', update, presented: true, error: null })
   }
 
-  /** 只有用户确认才下载；字节进度与可应用状态分别由 SDK 事实驱动。 */
+  /** 只有用户确认才下载热更新；字节进度与可应用状态分别由 SDK 事实驱动。 */
   async download(): Promise<void> {
-    if (this.operation || this.driver == null || this.state.update == null || !['available', 'error'].includes(this.state.phase)) return
+    if (
+      this.operation
+      || this.driver == null
+      || this.state.update?.kind !== 'hot'
+      || !['available', 'error'].includes(this.state.phase)
+    ) return
     this.operation = true
-    this.publish({ phase: 'downloading', received: 0, total: null, error: null })
+    this.publish({ phase: 'downloading', received: 0, total: null, error: null, presented: true })
     try {
       if (!await this.driver.download()) throw new Error('update-download-failed')
       this.publish({ phase: 'ready', presented: true })
@@ -182,33 +340,39 @@ export class UpdateCoordinator {
     } finally { this.operation = false }
   }
 
-  /** 仅接纳当前下载对应的真实字节，不凭100%宣称准备完成。 */
+  /** 仅接纳当前热更新下载对应的真实字节，不凭 100% 宣称准备完成。 */
   progress(hash: string, received: number, total: number): void {
-    if (this.state.phase !== 'downloading' || this.state.update?.hash !== hash) return
+    if (this.state.phase !== 'downloading' || this.state.update?.kind !== 'hot' || this.state.update.hash !== hash) return
     this.publish({ received, total: total > 0 ? total : null })
   }
 
-  /** 收起呈现不取消下载，也不调用任何重载能力。 */
-  dismiss(): void {
-    if (this.state.phase !== 'reloading') this.publish({ presented: false })
-  }
-
-  /** 在返回前台时展示仍在进行的真实状态，不重启下载或应用更新。 */
-  foreground(): void {
-    if (['downloading', 'ready', 'error'].includes(this.state.phase)) this.publish({ presented: true })
-    void this.completeHandoff()
-  }
-
-  /** 稍后生效不触碰无扰服务，也不在业务结束时重放。 */
-  async later(): Promise<void> {
-    if (this.operation || this.driver == null || this.state.phase !== 'ready') return
+  /** 通过系统浏览器打开官网下载地址；失败时在弹窗内提示且不关闭弹窗。 */
+  async openDownload(): Promise<void> {
+    if (this.operation || this.driver == null || this.state.update?.kind !== 'native') return
     this.operation = true
+    this.publish({ error: null, presented: true })
     try {
-      await this.driver.later()
-      this.publish({ presented: false, error: null })
+      await this.driver.openDownload(this.state.update.downloadUrl)
     } catch {
-      this.publish({ error: '暂时无法安排更新，请稍后重试。' })
-    } finally { this.operation = false }
+      this.publish({
+        error: '暂时无法打开系统浏览器，请手动访问心沐官网下载最新安装包。',
+        presented: true,
+      })
+    } finally {
+      this.operation = false
+    }
+  }
+
+  /** 在非下载且非重载阶段响应用户的退出应用操作。 */
+  exitApp(): void {
+    if (this.driver == null || this.state.phase === 'downloading' || this.state.phase === 'reloading') return
+    this.driver.exitApp()
+  }
+
+  /** 返回前台时保持强制更新呈现，不取消下载、不解除拦截，也不自动重载。 */
+  foreground(): void {
+    if (this.state.update != null) this.publish({ presented: true })
+    void this.completeHandoff()
   }
 
   /** SDK 唯一重载钩子只接受已经完成相同准入流程的明确动作。 */
@@ -216,7 +380,7 @@ export class UpdateCoordinator {
 
   /** 先冻结 JS 启动，再原子取得原生资格；成功后锁保留到新环境交接。 */
   async restart(): Promise<void> {
-    if (this.operation || this.driver == null || this.state.phase !== 'ready') return
+    if (this.operation || this.driver == null || this.state.update?.kind !== 'hot' || this.state.phase !== 'ready') return
     this.refreshBusy()
     if (this.state.busyReason != null || !this.activities.freeze()) return
     this.operation = true
@@ -235,7 +399,7 @@ export class UpdateCoordinator {
   async reloadFailed(): Promise<void> {
     if (!this.reloadRequested) return
     this.reloadRequested = false
-    let error = '重启更新失败，当前版本仍可使用，请重试。'
+    let error = '重启更新失败，请重试或退出应用后重新打开。'
     if (this.token != null) {
       try { await this.native.cancelReload(this.token) }
       catch { error = '重启更新失败，无扰检测未能恢复，请检查权限后手动开启。' }
@@ -244,7 +408,7 @@ export class UpdateCoordinator {
     this.token = null
     this.operation = false
     this.activities.unfreeze()
-    this.publish({ phase: 'ready', error })
+    this.publish({ phase: 'ready', error, presented: true })
   }
 
   /** 新根或前台只执行一次在途交接，原生令牌决定是否需要恢复服务。 */

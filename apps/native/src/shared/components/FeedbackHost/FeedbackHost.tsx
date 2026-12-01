@@ -72,12 +72,10 @@ function ToastLayer({ blocking, onRequestClose, children }: {
   )
 }
 
-/** 描述由更新协调器持有、让位于普通反馈的受控更新内容。 */
+/** 描述由更新协调器持有、让位于普通反馈的受控强制更新内容。 */
 export interface FeedbackUpdateModal {
   /** 已包含遮罩和表面的更新内容，不得自行创建原生窗口。 */
   content: ReactNode
-  /** 用户取消呈现，不取消正在执行的更新下载。 */
-  onCancel: () => void
   /** 正在协调重载时禁止关闭及根页面的新操作。 */
   reloading: boolean
   /** 回执实际呈现；被业务反馈遮挡不等于更新窗口已经打开。 */
@@ -182,10 +180,8 @@ export function FeedbackHost({ children, updateModal = null }: FeedbackHostProps
     return () => onUpdateVisibilityChange?.(false)
   }, [onUpdateVisibilityChange, showUpdate])
   const hideBackground = toast != null || modal != null || showUpdate || reloading
-  /** 系统返回只收起当前更新呈现，重载中的关闭请求不生效。 */
-  const cancelUpdate = () => {
-    if (!reloading) updateModal?.onCancel()
-  }
+  /** 强制更新弹窗拦截 Android 系统返回键，不允许用户关闭。 */
+  const blockUpdateBack = () => {}
   return (
     <FeedbackContext.Provider value={context}>
       <View
@@ -200,7 +196,7 @@ export function FeedbackHost({ children, updateModal = null }: FeedbackHostProps
           transparent
           animationType="fade"
           statusBarTranslucent
-          onRequestClose={modal != null ? cancelModal : cancelUpdate}
+          onRequestClose={modal != null ? cancelModal : blockUpdateBack}
         >
           <View style={{ flex: 1 }} pointerEvents={reloading ? 'none' : 'auto'}>
             {modal != null ? (
