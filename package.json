@@ -2,6 +2,11 @@
   "name": "health-cv-app",
   "private": true,
   "packageManager": "pnpm@11.22.0",
+  "scripts": {
+    "website:build": "node scripts/release-deploy.mjs website:build",
+    "website:deploy": "node scripts/release-deploy.mjs website:deploy",
+    "release:android:upload": "node scripts/release-deploy.mjs release:android:upload"
+  },
   "devDependencies": {
     "echarts": "6.0.0"
   }
