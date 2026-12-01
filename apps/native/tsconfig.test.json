@@ -67,6 +67,10 @@
     "src/shared/theme/styled.d.ts",
     "src/pages/user/authFormErrors.ts",
     "src/pages/user/AuthScreen/AuthScreen.tsx",
+    "src/pages/user/FeedbackScreen/feedbackValidation.ts",
+    "src/pages/user/FeedbackScreen/feedbackHistoryController.ts",
+    "src/pages/user/ProfileAccountScreen/accountSecurityValidation.ts",
+    "src/pages/user/ProfileHealthScreen/profilePatch.ts",
     "src/pages/user/signOutFeedback.ts",
     "src/shared/components/FeedbackHost/toastLifecycle.ts"
   ]

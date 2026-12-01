@@ -77,12 +77,31 @@ export type RootStackParamList = {
   BloodPressureMeasurement: { target?: MeasurementTarget } | undefined
   /** 历史报告不依赖原生轮次仍存活。 */
   BloodPressureResults: { taskId: number; captureId?: string }
+  /** 无底栏独立历史记录分页浏览页，支持带入指标与日期区间。 */
+  HistoryRecords: {
+    metric?: Exclude<HealthMetric, 'faceHeartRate'>
+    from?: string
+    to?: string
+    source?: 'trends' | 'account'
+  } | undefined
   /** 真实登录表单；可仅回填用户名。 */
   Login: { username?: string } | undefined
   /** 真实注册表单；可仅回填用户名。 */
   Register: { username?: string } | undefined
-  /** 相机和通知权限设置。 */
-  PermissionSettings: { section: 'notifications' | 'privacy' }
-  /** 本版仅支持简体中文的说明。 */
-  LanguageInfo: undefined
+  /** 相机、传感器、通知与后台运行权限设置页，无底部导航栏。 */
+  PermissionSettings: undefined
+  /** 意见反馈提交与历史反馈浏览页，无底部导航栏。 */
+  Feedback: undefined
+  /** 关于应用、检查更新与官方联系入口页，无底部导航栏。 */
+  About: undefined
+  /** 心沐用户守则阅读页，无底部导航栏。 */
+  AboutTerms: undefined
+  /** 心沐隐私协议阅读页，无底部导航栏。 */
+  AboutPrivacy: undefined
+  /** 个人资料只读展示页，无底部导航栏。 */
+  Profile: undefined
+  /** 账号资料与安全（头像、修改账号、修改密码）编辑页，无底部导航栏。 */
+  ProfileAccount: undefined
+  /** 健康资料差量编辑页，无底部导航栏。 */
+  ProfileHealth: undefined
 }

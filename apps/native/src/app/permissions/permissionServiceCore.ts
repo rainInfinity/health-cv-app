@@ -23,12 +23,16 @@ export interface PermissionSettingsSnapshot {
   apiLevel: number | null
   /** 相机运行时授权。 */
   camera: PermissionValue
+  /** 血压检测所需的加速度计与陀螺仪硬件可用性；granted 表示可用，denied 表示设备不支持。 */
+  sensor: PermissionValue
   /** Android 13 及以上通知运行时授权。 */
   notificationRuntime: PermissionValue
   /** 应用级通知总开关。 */
   notificationApp: PermissionValue
   /** 被动采集通知渠道当前状态。 */
   notificationChannel: PermissionValue
+  /** Android 忽略电池优化白名单状态；granted 表示已开启不受限，denied 表示受电池优化限制。 */
+  batteryOptimization: PermissionValue
 }
 
 /** 注入系统边界，确保未知读取和请求状态可确定性测试。 */
@@ -41,12 +45,16 @@ export interface PermissionServiceDependencies {
   checkCamera(): Promise<boolean>
   /** 在用户明确操作后请求相机授权。 */
   requestCamera(): Promise<PermissionRequestResult>
+  /** 查询血压检测所需的加速度计与陀螺仪硬件是否均可用，不启动采样监听。 */
+  checkSensors(): Promise<boolean>
   /** 查询 Android 13 及以上通知运行时授权。 */
   checkNotificationRuntime(): Promise<boolean>
   /** 在用户明确操作后请求通知运行时授权。 */
   requestNotificationRuntime(): Promise<PermissionRequestResult>
   /** 查询应用通知总开关和已存在的被动渠道。 */
   queryNotificationSettings(): Promise<NativeNotificationSettings>
+  /** 查询 Android 6 及以上应用是否已忽略系统电池优化，不弹出系统对话框。 */
+  checkBatteryOptimization(): Promise<boolean>
   /** 打开当前应用的系统设置页面。 */
   openAppSettings(): Promise<void>
 }
@@ -87,21 +95,26 @@ export function createPermissionService(
       return {
         apiLevel,
         camera: 'unknown',
+        sensor: 'unknown',
         notificationRuntime: 'unknown',
         notificationApp: 'unknown',
         notificationChannel: 'unknown',
+        batteryOptimization: 'unknown',
       }
     }
 
-    const [camera, notificationRuntime, nativeSettings] = await Promise.all([
+    const [camera, sensor, notificationRuntime, nativeSettings, batteryOptimization] = await Promise.all([
       readSafely(dependencies.checkCamera),
+      readSafely(dependencies.checkSensors),
       apiLevel < 33 ? Promise.resolve(null) : readSafely(dependencies.checkNotificationRuntime),
       readSafely(dependencies.queryNotificationSettings),
+      apiLevel < 23 ? Promise.resolve(null) : readSafely(dependencies.checkBatteryOptimization),
     ])
 
     return {
       apiLevel,
       camera: camera == null ? 'unknown' : camera ? 'granted' : 'denied',
+      sensor: sensor == null ? 'unknown' : sensor ? 'granted' : 'denied',
       notificationRuntime: apiLevel < 33
         ? 'not-required'
         : notificationRuntime == null
@@ -123,6 +136,13 @@ export function createPermissionService(
             : nativeSettings.channelState === 'enabled'
               ? 'granted'
               : 'denied',
+      batteryOptimization: apiLevel < 23
+        ? 'not-required'
+        : batteryOptimization == null
+          ? 'unknown'
+          : batteryOptimization
+            ? 'granted'
+            : 'denied',
     }
   }
 

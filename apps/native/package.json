@@ -1,6 +1,6 @@
 {
   "name": "@health-cv-app/native",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "main": "index.ts",
   "dependencies": {
     "@health-cv-app/acquisition": "workspace:*",
@@ -20,7 +20,9 @@
     "expo": "~57.0.27",
     "expo-audio": "~57.0.5",
     "expo-blur": "~57.0.3",
+    "expo-clipboard": "~57.0.2",
     "expo-dev-client": "~57.0.19",
+    "expo-image-picker": "~57.0.22",
     "expo-localization": "~57.0.2",
     "expo-secure-store": "~57.0.4",
     "expo-splash-screen": "~57.0.10",

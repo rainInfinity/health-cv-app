@@ -1,20 +1,76 @@
-/** 定义权限状态行、分组及状态文字布局。 */
+/** 定义权限设置平铺分组、条目图标徽章与三态状态胶囊样式。 */
 
 import styled from 'styled-components/native'
 
-/** 纵向排列单项权限说明和显式请求操作。 */
-export const PermissionGroup = styled.View`
-  gap: ${({ theme }) => theme.spacing.sm}px;
+/** 权限项状态徽章配色语义。 */
+export type PermissionBadgeTone = 'granted' | 'neutral' | 'denied'
+
+/** 权限项左侧图标底色语义。 */
+export type PermissionIconTone = 'teal' | 'mint' | 'neutral'
+
+export const PageBody = styled.View`
+  gap: 16px;
+  padding-top: 8px;
+  padding-bottom: 32px;
 `
 
-/** 将权限状态名称与当前系统状态分列显示。 */
-export const PermissionRow = styled.View`
-  min-height: ${({ theme }) => theme.icon.touchTarget}px;
+export const FlatGroup = styled.View`
+  flex-direction: column;
+`
+
+export const GroupTitleWrap = styled.View`
+  padding-horizontal: 20px;
+  padding-bottom: 8px;
+`
+
+export const FlatSection = styled.View`
+  background-color: ${({ theme }) => theme.colors.surface.default};
+  border-top-width: 1px;
+  border-bottom-width: 1px;
+  border-color: rgba(230, 230, 230, 0.7);
+  padding-horizontal: 20px;
+  padding-vertical: 2px;
+`
+
+export const PermissionItemButton = styled.Pressable<{ $bordered?: boolean }>`
   flex-direction: row;
   align-items: center;
-  justify-content: space-between;
-  gap: ${({ theme }) => theme.spacing.sm}px;
-  padding-vertical: ${({ theme }) => theme.spacing.xs}px;
-  border-bottom-width: 1px;
-  border-bottom-color: ${({ theme }) => theme.colors.border.default};
+  gap: 12px;
+  min-height: 64px;
+  padding-vertical: 12px;
+  border-top-width: ${({ $bordered }) => ($bordered ? 1 : 0)}px;
+  border-top-color: rgba(230, 230, 230, 0.6);
+`
+
+export const ItemIconBadge = styled.View<{ $tone: PermissionIconTone }>`
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  align-items: center;
+  justify-content: center;
+  background-color: ${({ theme, $tone }) => {
+    if ($tone === 'mint') return '#DCF6F0'
+    if ($tone === 'neutral') return theme.colors.surface.subtle
+    return theme.colors.brand.subtle
+  }};
+`
+
+export const ItemCopy = styled.View`
+  flex: 1;
+  gap: 2px;
+`
+
+export const StatusBadge = styled.View<{ $tone: PermissionBadgeTone }>`
+  padding: 3px 10px;
+  border-radius: ${({ theme }) => theme.radius.pill}px;
+  background-color: ${({ theme, $tone }) => {
+    if ($tone === 'granted') return 'rgba(22, 131, 107, 0.12)'
+    if ($tone === 'denied') return 'rgba(197, 72, 104, 0.12)'
+    return theme.colors.surface.subtle
+  }};
+`
+
+export const FootnoteWrap = styled.View`
+  margin-top: -4px;
+  padding-horizontal: 20px;
 `

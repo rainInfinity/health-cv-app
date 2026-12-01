@@ -10,9 +10,11 @@ function createService(options = {}) {
     platform = 'android',
     apiLevel = 34,
     camera = true,
+    sensor = true,
     notificationRuntime = true,
     appNotificationsEnabled = true,
     channelState = 'enabled',
+    batteryOptimization = false,
     cameraRequestResult = 'granted',
     notificationRequestResult = 'granted',
     failedReads = [],
@@ -20,9 +22,11 @@ function createService(options = {}) {
   const calls = {
     checkCamera: 0,
     requestCamera: 0,
+    checkSensors: 0,
     checkNotificationRuntime: 0,
     requestNotificationRuntime: 0,
     queryNotificationSettings: 0,
+    checkBatteryOptimization: 0,
     openAppSettings: 0,
   };
   const service = createPermissionService({
@@ -34,6 +38,11 @@ function createService(options = {}) {
       return camera;
     },
     async requestCamera() { calls.requestCamera += 1; return cameraRequestResult; },
+    async checkSensors() {
+      calls.checkSensors += 1;
+      if (failedReads.includes('checkSensors')) throw new Error('sensor query failed');
+      return sensor;
+    },
     async checkNotificationRuntime() {
       calls.checkNotificationRuntime += 1;
       if (failedReads.includes('checkNotificationRuntime')) throw new Error('system query failed');
@@ -48,38 +57,51 @@ function createService(options = {}) {
       if (failedReads.includes('queryNotificationSettings')) throw new Error('system query failed');
       return { appNotificationsEnabled, channelState };
     },
+    async checkBatteryOptimization() {
+      calls.checkBatteryOptimization += 1;
+      if (failedReads.includes('checkBatteryOptimization')) throw new Error('battery query failed');
+      return batteryOptimization;
+    },
     async openAppSettings() { calls.openAppSettings += 1; },
   });
   return { service, calls };
 }
 
-test('Android 13 以上映射运行时授权、应用通知和未创建渠道', async () => {
+test('Android 13 以上映射运行时授权、传感器、应用通知、未创建渠道与电池优化', async () => {
   const { service, calls } = createService({
     camera: false,
+    sensor: true,
     appNotificationsEnabled: false,
     channelState: 'missing',
+    batteryOptimization: true,
   });
 
   assert.deepEqual(await service.getSnapshot(), {
     apiLevel: 34,
     camera: 'denied',
+    sensor: 'granted',
     notificationRuntime: 'granted',
     notificationApp: 'denied',
     notificationChannel: 'not-created',
+    batteryOptimization: 'granted',
   });
   assert.deepEqual(calls, {
     checkCamera: 1,
     requestCamera: 0,
+    checkSensors: 1,
     checkNotificationRuntime: 1,
     requestNotificationRuntime: 0,
     queryNotificationSettings: 1,
+    checkBatteryOptimization: 1,
     openAppSettings: 0,
   });
 });
 
-test('查询失败显示未知，Android 12 及更早不查询通知运行时授权', async () => {
+test('查询失败显示未知，低版本按规则跳过运行时通知与电池优化查询', async () => {
   const { service, calls } = createService({
     apiLevel: 32,
+    sensor: false,
+    batteryOptimization: false,
     failedReads: ['checkCamera'],
     channelState: 'disabled',
   });
@@ -87,21 +109,33 @@ test('查询失败显示未知，Android 12 及更早不查询通知运行时授
   assert.deepEqual(await service.getSnapshot(), {
     apiLevel: 32,
     camera: 'unknown',
+    sensor: 'denied',
     notificationRuntime: 'not-required',
     notificationApp: 'granted',
     notificationChannel: 'denied',
+    batteryOptimization: 'denied',
   });
   assert.equal(calls.checkNotificationRuntime, 0);
+  assert.equal(calls.checkSensors, 1);
+  assert.equal(calls.checkBatteryOptimization, 1);
   assert.equal(calls.requestCamera, 0);
   assert.equal(calls.requestNotificationRuntime, 0);
 
   const preChannel = createService({ apiLevel: 25 });
   assert.equal((await preChannel.service.getSnapshot()).notificationChannel, 'not-required');
 
-  const notificationFailure = createService({ failedReads: ['queryNotificationSettings'] });
-  const unknownSettings = await notificationFailure.service.getSnapshot();
+  const preBatteryOpt = createService({ apiLevel: 22 });
+  assert.equal((await preBatteryOpt.service.getSnapshot()).batteryOptimization, 'not-required');
+  assert.equal(preBatteryOpt.calls.checkBatteryOptimization, 0);
+
+  const readFailures = createService({
+    failedReads: ['queryNotificationSettings', 'checkSensors', 'checkBatteryOptimization'],
+  });
+  const unknownSettings = await readFailures.service.getSnapshot();
+  assert.equal(unknownSettings.sensor, 'unknown');
   assert.equal(unknownSettings.notificationApp, 'unknown');
   assert.equal(unknownSettings.notificationChannel, 'unknown');
+  assert.equal(unknownSettings.batteryOptimization, 'unknown');
 });
 
 test('请求方法只在显式调用时触达对应权限 API', async () => {
@@ -128,15 +162,19 @@ test('非 Android 平台不读取或请求 Android 权限', async () => {
   assert.deepEqual(await service.getSnapshot(), {
     apiLevel: null,
     camera: 'unknown',
+    sensor: 'unknown',
     notificationRuntime: 'unknown',
     notificationApp: 'unknown',
     notificationChannel: 'unknown',
+    batteryOptimization: 'unknown',
   });
   assert.equal(await service.requestCamera(), 'unknown');
   assert.equal(await service.requestNotifications(), 'unknown');
   assert.equal(calls.checkCamera, 0);
   assert.equal(calls.requestCamera, 0);
+  assert.equal(calls.checkSensors, 0);
   assert.equal(calls.checkNotificationRuntime, 0);
   assert.equal(calls.requestNotificationRuntime, 0);
   assert.equal(calls.queryNotificationSettings, 0);
+  assert.equal(calls.checkBatteryOptimization, 0);
 });

@@ -1,28 +1,31 @@
-/** 展示单一认证状态、账户操作与未开放功能入口。 */
+/** 展示单一认证状态、76 dp 头像与称呼、重组双分组菜单及账户操作。 */
 
 import { useRef, useState } from 'react'
 import { useStore } from '@nanostores/react'
-import { Bell, ChevronRight, CircleQuestionMark, FileText, ShieldCheck, SlidersHorizontal, UserRound } from '@/shared/graphics'
-import { ActivityIndicator, Pressable, View } from 'react-native'
+import { ChevronRight, FileText, Globe, Info, MessageSquareText, ShieldCheck, UserRound } from '@/shared/graphics'
+import { Pressable, View } from 'react-native'
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { useTheme } from 'styled-components/native'
 
+import appConfig from '../../../../app.json'
 import { useAuthState } from '@/app/auth/useAuthState'
 import { useAppServices } from '@/app/providers/AppProviders'
 import type { RootStackParamList } from '@/app/navigation/types'
 import { authMessages } from '@/pages/user/authMessages'
 import { classifySignOutResult } from '@/pages/user/signOutFeedback'
 import { userMessages } from '@/pages/user/userMessages'
+import { useUserAvatar } from '@/pages/user/profile/useUserAvatar'
+import { UserAvatar } from '@/pages/user/UserAvatar'
 import { feedbackMessages } from '@/app/i18n/feedbackMessages'
 import { useFeedback } from '@/shared/components/FeedbackHost'
 import { ActionButton } from '@/shared/components/ActionButton'
 import { AppCard } from '@/shared/components/AppCard'
 import { AppText } from '@/shared/components/AppText'
 import { PageContainer } from '@/shared/components/PageContainer'
+import { WheelPicker } from '@/shared/components/WheelPicker'
 
 import {
-  AccountAvatar,
   AccountCopy,
   AccountIdentity,
   AccountPanel,
@@ -33,7 +36,9 @@ import {
   RetryButton,
 } from './styles'
 
-/** 渲染账号四态、认证入口和不触发资料写入的用户菜单。 */
+const APP_VERSION_LABEL = `v${appConfig?.expo?.version ?? '1.0.3'}`
+
+/** 渲染账号四态、76 dp 头像与称呼、双分组菜单及退出／登录主操作。 */
 export function UserScreen() {
   const theme = useTheme()
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
@@ -43,22 +48,16 @@ export function UserScreen() {
   const authCopy = useStore(authMessages)
   const sharedCopy = useStore(feedbackMessages)
   const { showModal, showToast, replaceToast } = useFeedback()
+  const { me, profile, avatarUri } = useUserAvatar()
   const [signingOut, setSigningOut] = useState(false)
+  const [languagePickerVisible, setLanguagePickerVisible] = useState(false)
   const signOutLock = useRef(false)
   const isAuthenticated = authState.status === 'authenticated'
   const isRestoring = authState.status === 'restoring'
-  const statusTitle = isAuthenticated ? authState.username : messages.guestName
+  const displayName = isAuthenticated
+    ? (profile?.name?.trim() || me?.username || authState.username)
+    : messages.guestName
   const statusMessage = isAuthenticated ? messages.authenticatedStatus : messages.guestStatus
-
-  /** 打开统一未开放说明，不读取、编辑或提交账户资料。 */
-  function showUnavailable(title: string, message: string): void {
-    showModal({
-      title,
-      message,
-      closeLabel: sharedCopy.dismiss,
-      actions: [{ label: sharedCopy.dismiss, primary: true }],
-    })
-  }
 
   /** 退出本地会话并按实际远端撤销结果给出提示。 */
   async function signOut(): Promise<void> {
@@ -103,61 +102,45 @@ export function UserScreen() {
     })
   }
 
-  /** 按页面归属分流设置路由，其他入口仅显示共同未开放说明。 */
+  /** 按页面归属分流入口；个人资料与意见反馈按认证态门控，语言设置弹出页内滚轮，关于进入独立子页。 */
   function openMenu(key: string): void {
-    if (key === 'myRecords') {
-      navigation.navigate('ProductTabs', { screen: 'History' })
+    if (key === 'personalProfile') {
+      navigation.navigate(isAuthenticated ? 'Profile' : 'Login')
       return
     }
-    if (key === 'notifications') {
-      navigation.navigate('PermissionSettings', { section: 'notifications' })
+    if (key === 'myRecords') {
+      navigation.navigate('HistoryRecords', { source: 'account' })
       return
     }
     if (key === 'privacy') {
-      navigation.navigate('PermissionSettings', { section: 'privacy' })
+      navigation.navigate('PermissionSettings')
       return
     }
     if (key === 'language') {
-      navigation.navigate('LanguageInfo')
+      setLanguagePickerVisible(true)
       return
     }
-    showUnavailable(messages.notOpenTitle, messages.notOpenMessage)
+    if (key === 'helpFeedback') {
+      navigation.navigate(isAuthenticated ? 'Feedback' : 'Login')
+      return
+    }
+    if (key === 'about') {
+      navigation.navigate('About')
+    }
   }
 
   const menuGroups = [
     [
-      { key: 'myRecords', label: messages.myRecords, icon: FileText },
       { key: 'personalProfile', label: messages.personalProfile, icon: UserRound },
-      { key: 'notifications', label: messages.notifications, icon: Bell },
+      { key: 'myRecords', label: messages.myRecords, icon: FileText },
+      { key: 'privacy', label: messages.privacy, icon: ShieldCheck },
     ],
     [
-      { key: 'privacy', label: messages.privacy, icon: ShieldCheck },
-      { key: 'language', label: messages.language, value: messages.languageValue, icon: SlidersHorizontal },
-      { key: 'helpFeedback', label: messages.helpFeedback, icon: CircleQuestionMark },
+      { key: 'language', label: messages.language, value: messages.languageValue, icon: Globe },
+      { key: 'helpFeedback', label: messages.helpFeedback, icon: MessageSquareText },
+      { key: 'about', label: messages.about, value: APP_VERSION_LABEL, icon: Info },
     ],
   ]
-  const identityContent = (
-    <AccountIdentity>
-      <AccountAvatar>
-        {isRestoring
-          ? <ActivityIndicator color={theme.colors.feedback.loading} />
-          : <UserRound size={32} color={theme.colors.brand.action} />}
-      </AccountAvatar>
-      <AccountCopy>
-        <AppText variant="title">{statusTitle}</AppText>
-        <AppText
-          variant="label"
-          tone="secondary"
-          style={{ fontWeight: theme.typography.weight.regular }}
-        >
-          {statusMessage}
-        </AppText>
-      </AccountCopy>
-      {!isAuthenticated && (
-        <ChevronRight size={theme.icon.compact} color={theme.colors.text.secondary} />
-      )}
-    </AccountIdentity>
-  )
 
   return (
     <PageContainer
@@ -167,20 +150,31 @@ export function UserScreen() {
     >
       <AppText variant="title">{messages.title}</AppText>
       <AccountPanel>
-        {isAuthenticated ? (
-          identityContent
-        ) : (
-          <Pressable
-            disabled={signingOut}
-            onPress={() => navigation.navigate('Login')}
-            accessibilityRole="button"
-            accessibilityLabel={messages.login}
-            accessibilityHint={authCopy.switchToRegister}
-            accessibilityState={{ disabled: signingOut }}
-          >
-            {identityContent}
-          </Pressable>
-        )}
+        <Pressable
+          disabled={signingOut}
+          onPress={() => navigation.navigate(isAuthenticated ? 'Profile' : 'Login')}
+          accessibilityRole="button"
+          accessibilityLabel={isAuthenticated ? messages.personalProfile : messages.login}
+          accessibilityHint={isAuthenticated ? undefined : authCopy.switchToRegister}
+          accessibilityState={{ disabled: signingOut }}
+        >
+          <AccountIdentity>
+            <UserAvatar uri={avatarUri} size={76} loading={isRestoring} />
+            <AccountCopy>
+              <AppText variant="title" numberOfLines={1}>
+                {displayName}
+              </AppText>
+              <AppText
+                variant="label"
+                tone="secondary"
+                style={{ fontWeight: theme.typography.weight.regular }}
+              >
+                {statusMessage}
+              </AppText>
+            </AccountCopy>
+            <ChevronRight size={theme.icon.compact} color={theme.colors.text.secondary} />
+          </AccountIdentity>
+        </Pressable>
         {!isAuthenticated && services != null && authState.status === 'unavailable' && (
           <RetryButton
             onPress={() => void services.auth.restore()}
@@ -192,7 +186,6 @@ export function UserScreen() {
           </RetryButton>
         )}
       </AccountPanel>
-
 
       <MenuGroups>
         {menuGroups.map((group) => (
@@ -242,6 +235,20 @@ export function UserScreen() {
           <ActionButton label={messages.login} onPress={() => navigation.navigate('Login')} />
         )}
       </AccountAction>
+      <WheelPicker
+        visible={languagePickerVisible}
+        title={messages.languagePickerTitle}
+        columns={[
+          {
+            key: 'language',
+            label: messages.languageColumnLabel,
+            value: 'zh-CN',
+            options: [{ value: 'zh-CN', label: messages.languageValue }],
+          },
+        ]}
+        onCancel={() => setLanguagePickerVisible(false)}
+        onConfirm={() => setLanguagePickerVisible(false)}
+      />
     </PageContainer>
   )
 }

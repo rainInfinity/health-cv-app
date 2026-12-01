@@ -14,19 +14,10 @@ export const AccountIdentity = styled.View`
   gap: ${({ theme }) => theme.spacing.md}px;
 `
 
-/** 为账号身份提供明亮、中性的圆形头像底。 */
-export const AccountAvatar = styled.View`
-  width: 64px;
-  height: 64px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 32px;
-  background-color: ${({ theme }) => theme.colors.surface.card};
-`
-
 /** 纵向排列名称与辅助状态，不挤压头像。 */
 export const AccountCopy = styled.View`
   flex: 1;
+  min-width: 0;
   gap: ${({ theme }) => theme.spacing.xxs}px;
 `
 

@@ -241,3 +241,59 @@ test('重复快照和lease不重复发布认证状态，真实凭据版本变化
   assert.equal(changes, 1);
   unsubscribe();
 });
+
+test('clearRevokedSession 传入 skipRemote 并清理代次缓存、取消在途请求且不发远端登出', async () => {
+  const port = scriptedPort({
+    logout(payload, publish, getSnapshot) {
+      assert.deepEqual(payload, { skipRemote: true });
+      publish({ generation: getSnapshot().generation + 1, status: 'anonymous' });
+      return { remoteRevocation: 'not-attempted', credentialDeletion: 'succeeded', acquisitionClosure: 'succeeded' };
+    },
+  });
+  const harness = createHarness({ native: port.native });
+  await harness.auth.restore();
+  const oldGen = harness.auth.getSessionGeneration();
+  const cachedKey = ['server', harness.scope.serviceRoot, harness.scope.channel, oldGen, 'avatar'];
+  harness.queryClient.setQueryData(cachedKey, 'data:image/jpeg;base64,AAAA');
+
+  const started = deferred();
+  const pending = deferred();
+  let aborted = false;
+  const inFlight = harness.auth.runProtected(async ({ signal }) => {
+    signal.addEventListener('abort', () => { aborted = true; });
+    started.resolve();
+    return pending.promise;
+  });
+  const inFlightError = inFlight.catch((error) => error);
+  await started.promise;
+
+  const result = await harness.auth.clearRevokedSession();
+  assert.deepEqual(result, {
+    remoteRevocation: 'not-attempted',
+    credentialDeletion: 'succeeded',
+    acquisitionClosure: 'succeeded',
+  });
+  assert.equal(aborted, true);
+  assert.deepEqual(harness.auth.state.get(), { status: 'anonymous' });
+  assert.equal(harness.queryClient.getQueryData(cachedKey), undefined);
+  pending.resolve('late');
+  assert.ok((await inFlightError) instanceof AuthSessionError);
+});
+
+test('401 INVALID_CREDENTIALS 不会触发令牌刷新，也不清除当前有效会话', async () => {
+  const port = scriptedPort();
+  const harness = createHarness({ native: port.native });
+  await harness.auth.restore();
+  const invalidCredentials = apiError(401, 'INVALID_CREDENTIALS');
+  let attempts = 0;
+  await assert.rejects(
+    harness.auth.runProtected(async () => {
+      attempts += 1;
+      throw invalidCredentials;
+    }),
+    invalidCredentials,
+  );
+  assert.equal(attempts, 1);
+  assert.equal(port.calls.some(({ action }) => action === 'refresh'), false);
+  assert.deepEqual(harness.auth.state.get(), { status: 'authenticated', userId: 17, username: 'native-user' });
+});

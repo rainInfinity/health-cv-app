@@ -3,6 +3,7 @@
 import { Linking, PermissionsAndroid, Platform } from 'react-native'
 
 import { passiveCaptureClient } from '@/app/passive-capture'
+import { sensorClients } from '@/app/sensors'
 import { createPermissionService } from './permissionServiceCore'
 
 /** 解析 Android API 版本，未知或非数值版本不伪装为受支持系统。 */
@@ -25,6 +26,13 @@ export const permissionService = createPermissionService({
         ? 'blocked'
         : 'denied'
   },
+  checkSensors: async () => {
+    const [accelerometer, gyroscope] = await Promise.all([
+      sensorClients.accelerometer.getCapabilities(),
+      sensorClients.gyroscope.getCapabilities(),
+    ])
+    return accelerometer.available && gyroscope.available
+  },
   checkNotificationRuntime: () =>
     PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS),
   requestNotificationRuntime: async () => {
@@ -36,5 +44,6 @@ export const permissionService = createPermissionService({
         : 'denied'
   },
   queryNotificationSettings: async () => passiveCaptureClient.getNotificationSettings(),
+  checkBatteryOptimization: async () => passiveCaptureClient.isIgnoringBatteryOptimizations(),
   openAppSettings: () => Linking.openSettings(),
 })

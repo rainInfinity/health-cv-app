@@ -82,6 +82,25 @@ function createHarness({ scope: suppliedScope, client: clientOverrides = {}, sec
       async updateProfile(profile) {
         return { name: '更新后资料', ...profile, heightCm: '170.00' };
       },
+      async changeUsername(payload) {
+        return { userId: account.userId, username: payload.username };
+      },
+      async changePassword() {
+        return null;
+      },
+      async uploadAvatar() {
+        return { avatarUrl: `/api/v1/${scope.channel}/users/me/avatar` };
+      },
+      async getAvatar() {
+        return {
+          body: new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' }),
+          contentType: 'image/jpeg',
+          contentDisposition: null,
+        };
+      },
+      async deleteAvatar() {
+        return null;
+      },
       ...clientOverrides.users,
     },
     models: {
@@ -98,6 +117,24 @@ function createHarness({ scope: suppliedScope, client: clientOverrides = {}, sec
         return { taskId, status: 'DRAFT' };
       },
       ...clientOverrides.tasks,
+    },
+    feedbacks: {
+      async create(payload) {
+        return {
+          feedbackId: 1,
+          category: payload.category,
+          content: payload.content,
+          contact: payload.contact ?? null,
+          appVersion: payload.appVersion ?? null,
+          channel: scope.channel,
+          createdAt: '2026-11-30 10:00:00',
+          reply: null,
+        };
+      },
+      async list(query = {}) {
+        return { items: [], total: 0, offset: query.offset ?? 0, limit: query.limit ?? 20 };
+      },
+      ...clientOverrides.feedbacks,
     },
   };
   // 此端口只为前台查询测试提供原生协议夹具；刷新竞争由真实 Kotlin broker 测试覆盖。
@@ -161,8 +198,8 @@ function createHarness({ scope: suppliedScope, client: clientOverrides = {}, sec
           accessTokenSource.current = null;
           snapshot = { generation: snapshot.generation + 1, credentialVersion: snapshot.credentialVersion, status: 'anonymous' };
           notify();
-          let remoteRevocation = previous ? 'confirmed' : 'not-attempted';
-          if (previous) try { await client.auth.logout(previous.refreshToken); } catch { remoteRevocation = 'unconfirmed'; }
+          let remoteRevocation = payload?.skipRemote || !previous ? 'not-attempted' : 'confirmed';
+          if (previous && !payload?.skipRemote) try { await client.auth.logout(previous.refreshToken); } catch { remoteRevocation = 'unconfirmed'; }
           data = { remoteRevocation, credentialDeletion: 'succeeded', acquisitionClosure: 'succeeded' };
         }
         return JSON.stringify({ snapshot, data });

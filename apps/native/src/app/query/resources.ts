@@ -43,6 +43,181 @@ export interface ProfileMutationOptions {
   onSuccess: (profile: Rsp.Users.MyProfile) => void;
 }
 
+/** 描述提交意见反馈的 Query Mutation 变量。 */
+export interface FeedbackMutationVariables {
+  /** 仅包含允许字段的用户反馈提交载荷。 */
+  payload: Req.Feedbacks.CreateFeedbackRequest;
+  /** 可取消的单次提交信号。 */
+  signal?: AbortSignal;
+}
+
+/** 描述提交意见反馈使用的受保护变更配置。 */
+export interface FeedbackMutationOptions {
+  /** 按作用域和会话代次隔离的变更键。 */
+  mutationKey: readonly unknown[];
+  /** 显式关闭写入重试，避免网络超时产生重复反馈。 */
+  retry: false;
+  /** 提交反馈并返回服务端创建的反馈详情。 */
+  mutationFn: (variables: FeedbackMutationVariables) => Promise<Rsp.Feedbacks.FeedbackDetail>;
+  /** 提交成功后使当前认证代次的历史反馈分页缓存失效。 */
+  onSuccess: (feedback: Rsp.Feedbacks.FeedbackDetail) => void;
+}
+
+/** 描述上传私有头像的 Query Mutation 变量。 */
+export interface UploadAvatarMutationVariables {
+  /** 要上传的本地静态图片引用。 */
+  file: Req.Users.AvatarFileReference;
+  /** 可取消的单次上传信号。 */
+  signal?: AbortSignal;
+}
+
+/** 描述上传私有头像使用的受保护变更配置。 */
+export interface UploadAvatarMutationOptions {
+  /** 按作用域和会话代次隔离的变更键。 */
+  mutationKey: readonly unknown[];
+  /** 显式关闭写入重试。 */
+  retry: false;
+  /** 上传头像并返回受保护相对地址。 */
+  mutationFn: (variables: UploadAvatarMutationVariables) => Promise<Rsp.Users.AvatarUploadResponse>;
+  /** 上传成功后更新本人账号缓存并刷新当前代次头像。 */
+  onSuccess: (response: Rsp.Users.AvatarUploadResponse) => void;
+}
+
+/** 描述删除私有头像的 Query Mutation 变量。 */
+export interface DeleteAvatarMutationVariables {
+  /** 可取消的单次删除信号。 */
+  signal?: AbortSignal;
+}
+
+/** 描述删除私有头像使用的受保护变更配置。 */
+export interface DeleteAvatarMutationOptions {
+  /** 按作用域和会话代次隔离的变更键。 */
+  mutationKey: readonly unknown[];
+  /** 显式关闭写入重试。 */
+  retry: false;
+  /** 删除当前账号私有头像。 */
+  mutationFn: (variables?: DeleteAvatarMutationVariables) => Promise<null>;
+  /** 删除成功后将当前代次本人头像地址与内存头像缓存置空。 */
+  onSuccess: () => void;
+}
+
+/** 描述修改用户名的 Query Mutation 变量。 */
+export interface ChangeUsernameMutationVariables {
+  /** 仅包含当前密码与新用户名。 */
+  payload: Req.Users.ChangeUsernameRequest;
+  /** 可取消的单次请求信号。 */
+  signal?: AbortSignal;
+}
+
+/** 描述修改用户名使用的受保护变更配置。 */
+export interface ChangeUsernameMutationOptions {
+  /** 按作用域和会话代次隔离的变更键。 */
+  mutationKey: readonly unknown[];
+  /** 显式关闭写入重试，避免消耗密码限流额度或重放改名。 */
+  retry: false;
+  /** 提交改名并返回服务端账号摘要。 */
+  mutationFn: (variables: ChangeUsernameMutationVariables) => Promise<Rsp.Users.UserAccount>;
+}
+
+/** 描述修改登录密码的 Query Mutation 变量。 */
+export interface ChangePasswordMutationVariables {
+  /** 仅包含当前密码与新密码。 */
+  payload: Req.Users.ChangePasswordRequest;
+  /** 可取消的单次请求信号。 */
+  signal?: AbortSignal;
+}
+
+/** 描述修改登录密码使用的受保护变更配置。 */
+export interface ChangePasswordMutationOptions {
+  /** 按作用域和会话代次隔离的变更键。 */
+  mutationKey: readonly unknown[];
+  /** 显式关闭写入重试，避免消耗密码限流额度。 */
+  retry: false;
+  /** 提交改密并返回 null。 */
+  mutationFn: (variables: ChangePasswordMutationVariables) => Promise<null>;
+}
+
+const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+/** 纯 JS Base64 编码，供测试环境与无 FileReader 的运行时将头像字节转为内存 data URI。 */
+function encodeBytesToBase64(bytes: Uint8Array): string {
+  let output = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i]!;
+    const hasB = i + 1 < bytes.length;
+    const hasC = i + 2 < bytes.length;
+    const b = hasB ? bytes[i + 1]! : 0;
+    const c = hasC ? bytes[i + 2]! : 0;
+    const triple = (a << 16) | (b << 8) | c;
+    output += BASE64_ALPHABET[(triple >> 18) & 0x3f];
+    output += BASE64_ALPHABET[(triple >> 12) & 0x3f];
+    output += hasB ? BASE64_ALPHABET[(triple >> 6) & 0x3f] : '=';
+    output += hasC ? BASE64_ALPHABET[triple & 0x3f] : '=';
+  }
+  return output;
+}
+
+/** 规范化响应媒体类型，默认按服务端头像输出 image/jpeg 处理。 */
+function normalizeImageMime(contentType: string | null): string {
+  const mime = contentType?.split(';')[0]?.trim().toLowerCase();
+  if (mime && mime.startsWith('image/')) {
+    return mime;
+  }
+  return 'image/jpeg';
+}
+
+/** 将鉴权下载的头像 Blob 转为仅存于内存的 data URI，并在读取后释放原生 Blob。 */
+async function blobToDataUri(blob: Blob, contentType: string | null): Promise<string> {
+  const mime = normalizeImageMime(contentType);
+  const nativeBlob = blob as Blob & { close?: () => void };
+  try {
+    if (typeof FileReader !== 'undefined') {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === 'string' && reader.result.startsWith('data:')) {
+            resolve(reader.result);
+          } else {
+            reject(new Error('头像数据读取失败'));
+          }
+        };
+        reader.onerror = () => reject(new Error('头像数据读取失败'));
+        reader.onabort = () => reject(new Error('头像数据读取已取消'));
+        reader.readAsDataURL(blob);
+      });
+      const commaIndex = dataUrl.indexOf(',');
+      if (commaIndex > 0) {
+        const prefix = dataUrl.slice(0, commaIndex);
+        if (!prefix.startsWith('data:image/')) {
+          return `data:${mime};base64,${dataUrl.slice(commaIndex + 1)}`;
+        }
+      }
+      return dataUrl;
+    }
+
+    if (typeof blob.arrayBuffer === 'function') {
+      const buffer = await blob.arrayBuffer();
+      return `data:${mime};base64,${encodeBytesToBase64(new Uint8Array(buffer))}`;
+    }
+
+    throw new Error('头像读取能力不可用');
+  } finally {
+    nativeBlob.close?.();
+  }
+}
+
+/** 判断异常是否为服务端返回的 404 未找到（用于无头像回退）。 */
+function isNotFoundApiError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'kind' in error &&
+    error.kind === 'api' &&
+    'status' in error &&
+    error.status === 404
+  );
+}
+
 /** 一个完整筛选区间的唯一缓存；未完成数据不能用于最终趋势或统计。 */
 export interface MeasurementHistoryData {
   items: Rsp.Measurements.MeasurementRecord[];
@@ -53,6 +228,14 @@ export interface MeasurementHistoryData {
 
 /** 历史页的筛选身份不包含分页；分页属于同一整段读取。 */
 export type MeasurementHistoryParams = Pick<Req.Measurements.MeasurementListParams, 'metric' | 'from' | 'to'>;
+
+/** 独立历史记录页的单页分页查询参数。 */
+export interface MeasurementHistoryPageParams extends MeasurementHistoryParams {
+  /** 本页偏移量，从 0 开始。 */
+  offset: number;
+  /** 本页最大条数，历史记录页固定为 50。 */
+  limit: number;
+}
 
 /** 表示 offset 分页期间已发现集合变化，而不是已取得完整快照。 */
 class MeasurementCollectionChangedError extends Error {
@@ -66,6 +249,8 @@ class MeasurementCollectionChangedError extends Error {
 export interface AppQueries {
   /** 本人账号身份查询。 */
   me(): ProtectedQueryOptions<Rsp.Users.UserAccount>;
+  /** 鉴权读取当前账号私有头像内存 data URI；无头像或 404 返回 null。 */
+  avatar(hasAvatar?: boolean): ProtectedQueryOptions<string | null>;
   /** 本人健康资料查询。 */
   profile(): ProtectedQueryOptions<Rsp.Users.MyProfile>;
   /** 普通渠道模型目录查询。 */
@@ -78,10 +263,24 @@ export interface AppQueries {
   latestMeasurements(): ProtectedQueryOptions<Rsp.Measurements.LatestMeasurements>;
   /** 连续取得完整区间；显式重新读取始终从 offset=0 开始。 */
   measurementHistory(query: MeasurementHistoryParams): ProtectedQueryOptions<MeasurementHistoryData>;
+  /** 按单页 offset/limit 读取历史记录分页，不整段拉取全区间。 */
+  measurementHistoryPage(query: MeasurementHistoryPageParams): ProtectedQueryOptions<Rsp.Measurements.MeasurementPage>;
   /** 已知新有效任务后丢弃旧区间，读取服务端权威结果而不追加本地读数。 */
   invalidateMeasurements(generation?: number): Promise<void>;
+  /** 按单页 offset/limit 读取当前渠道历史意见反馈。 */
+  feedbacks(query?: Req.Feedbacks.FeedbackListParams): ProtectedQueryOptions<Rsp.Feedbacks.FeedbackPage>;
+  /** 提交一条意见反馈并在成功后使当前认证代次的反馈缓存失效。 */
+  createFeedback(): FeedbackMutationOptions;
   /** 更新本人资料并写回完整服务端响应。 */
   updateProfile(): ProfileMutationOptions;
+  /** 上传或替换本人私有头像并刷新当前代次头像缓存。 */
+  uploadAvatar(): UploadAvatarMutationOptions;
+  /** 删除本人私有头像并清空当前代次头像缓存。 */
+  deleteAvatar(): DeleteAvatarMutationOptions;
+  /** 修改当前账号登录用户名（不重试，不自动登出）。 */
+  changeUsername(): ChangeUsernameMutationOptions;
+  /** 修改当前账号登录密码（不重试，不自动登出）。 */
+  changePassword(): ChangePasswordMutationOptions;
 }
 
 /** 组装按当前认证代次隔离的资源查询和资料更新配置。 */
@@ -99,8 +298,37 @@ export function createAppQueries(
       return {
         queryKey: keys.me,
         enabled: auth.isAuthenticatedAt(generation),
+        staleTime: 60_000,
         queryFn: ({ signal }: { signal: AbortSignal }) =>
           auth.runProtected((options) => client.users.getMe(options), { signal }, generation),
+      };
+    },
+    /** 鉴权读取当前账号私有头像，将 Blob 转为内存 data URI，404 视为无头像（null）。 */
+    avatar(hasAvatar = true) {
+      const generation = auth.getSessionGeneration();
+      const keys = createServerQueryKeys(scope, generation);
+      return {
+        queryKey: keys.avatar,
+        enabled: auth.isAuthenticatedAt(generation) && hasAvatar,
+        staleTime: 60_000,
+        async queryFn({ signal }: { signal: AbortSignal }): Promise<string | null> {
+          try {
+            const download = await auth.runProtected(
+              (options) => client.users.getAvatar(options),
+              { signal },
+              generation,
+            );
+            if (!auth.isAuthenticatedAt(generation)) {
+              throw new AuthSessionError('session-changed');
+            }
+            return await blobToDataUri(download.body, download.contentType);
+          } catch (error) {
+            if (isNotFoundApiError(error)) {
+              return null;
+            }
+            throw error;
+          }
+        },
       };
     },
     /** 读取本人健康资料；资料只保留在当前服务端查询缓存。 */
@@ -235,6 +463,41 @@ export function createAppQueries(
         },
       };
     },
+    measurementHistoryPage(query: MeasurementHistoryPageParams) {
+      const generation = auth.getSessionGeneration();
+      const filter = {
+        metric: query.metric,
+        from: query.from,
+        to: query.to,
+        offset: query.offset,
+        limit: query.limit,
+      };
+      const queryKey = createServerQueryKeys(scope, generation).measurementHistoryPage(
+        filter.metric,
+        filter.from,
+        filter.to,
+        filter.offset,
+        filter.limit,
+      );
+      return {
+        queryKey,
+        enabled: auth.isAuthenticatedAt(generation),
+        staleTime: 30_000,
+        async queryFn({ signal }: { signal: AbortSignal }): Promise<Rsp.Measurements.MeasurementPage> {
+          const page = await auth.runProtected(
+            (options) => client.measurements.list(filter, options),
+            { signal },
+            generation,
+          );
+          if (!Number.isInteger(page.total) || page.total < 0 ||
+              page.offset !== filter.offset || !Number.isInteger(page.limit) || page.limit < 1 ||
+              page.items.length > page.limit || page.offset + page.items.length > page.total) {
+            throw new Error('健康记录分页响应无效，请重新查询');
+          }
+          return page;
+        },
+      };
+    },
     async invalidateMeasurements(generation = auth.getSessionGeneration()) {
       if (!auth.isAuthenticatedAt(generation)) return;
       const keys = createServerQueryKeys(scope, generation);
@@ -245,7 +508,44 @@ export function createAppQueries(
         queryClient.invalidateQueries({ queryKey: keys.latestMeasurements, exact: true, refetchType: 'all' }),
         // 取消旧轮后整段重读；刷新期间仍保留同区间上次完整展示。
         queryClient.invalidateQueries({ queryKey: [...root, 'history'] }),
+        queryClient.invalidateQueries({ queryKey: [...root, 'records'] }),
       ]);
+    },
+    /** 读取当前渠道单页历史意见反馈。 */
+    feedbacks(query?: Req.Feedbacks.FeedbackListParams) {
+      const generation = auth.getSessionGeneration();
+      const keys = createServerQueryKeys(scope, generation);
+      const filter = {
+        offset: query?.offset,
+        limit: query?.limit,
+      };
+      return {
+        queryKey: keys.feedbacks(filter.offset, filter.limit),
+        enabled: auth.isAuthenticatedAt(generation),
+        staleTime: 30_000,
+        queryFn: ({ signal }: { signal: AbortSignal }) =>
+          auth.runProtected((options) => client.feedbacks.list(filter, options), { signal }, generation),
+      };
+    },
+    /** 提交意见反馈，成功后失效当前认证代次的历史反馈缓存。 */
+    createFeedback() {
+      const generation = auth.getSessionGeneration();
+      const keys = createServerQueryKeys(scope, generation);
+      return {
+        mutationKey: keys.createFeedback,
+        retry: false,
+        mutationFn: ({ payload, signal }: FeedbackMutationVariables): Promise<Rsp.Feedbacks.FeedbackDetail> =>
+          auth.runProtected(
+            (options) => client.feedbacks.create(payload, options),
+            { signal },
+            generation,
+          ),
+        onSuccess: () => {
+          if (auth.isAuthenticatedAt(generation)) {
+            void queryClient.invalidateQueries({ queryKey: keys.feedbacksRoot });
+          }
+        },
+      };
     },
     /** 局部 PATCH 成功后用服务端完整资料替换当前会话缓存。 */
     updateProfile() {
@@ -265,6 +565,80 @@ export function createAppQueries(
             queryClient.setQueryData(keys.profile, profile);
           }
         },
+      };
+    },
+    /** 上传私有头像成功后更新本人 avatarUrl 并强制刷新当前代次头像缓存。 */
+    uploadAvatar() {
+      const generation = auth.getSessionGeneration();
+      const keys = createServerQueryKeys(scope, generation);
+      return {
+        mutationKey: keys.uploadAvatar,
+        retry: false,
+        mutationFn: ({ file, signal }: UploadAvatarMutationVariables): Promise<Rsp.Users.AvatarUploadResponse> =>
+          auth.runProtected(
+            (options) => client.users.uploadAvatar(file, options),
+            { signal },
+            generation,
+          ),
+        onSuccess: (response: Rsp.Users.AvatarUploadResponse) => {
+          if (!auth.isAuthenticatedAt(generation)) return;
+          queryClient.setQueryData<Rsp.Users.UserAccount | undefined>(keys.me, (previous) =>
+            previous ? { ...previous, avatarUrl: response.avatarUrl } : previous,
+          );
+          void queryClient.invalidateQueries({ queryKey: keys.avatar, exact: true, refetchType: 'all' });
+        },
+      };
+    },
+    /** 删除私有头像成功后立即置空当前代次 avatarUrl 与头像内存缓存。 */
+    deleteAvatar() {
+      const generation = auth.getSessionGeneration();
+      const keys = createServerQueryKeys(scope, generation);
+      return {
+        mutationKey: keys.deleteAvatar,
+        retry: false,
+        mutationFn: (variables?: DeleteAvatarMutationVariables): Promise<null> =>
+          auth.runProtected(
+            (options) => client.users.deleteAvatar(options),
+            { signal: variables?.signal },
+            generation,
+          ),
+        onSuccess: () => {
+          if (!auth.isAuthenticatedAt(generation)) return;
+          queryClient.setQueryData<Rsp.Users.UserAccount | undefined>(keys.me, (previous) =>
+            previous ? { ...previous, avatarUrl: null } : previous,
+          );
+          queryClient.setQueryData(keys.avatar, null);
+        },
+      };
+    },
+    /** 修改用户名；关闭自动重试，由页面层在确认改名后执行会话撤销。 */
+    changeUsername() {
+      const generation = auth.getSessionGeneration();
+      const keys = createServerQueryKeys(scope, generation);
+      return {
+        mutationKey: keys.changeUsername,
+        retry: false,
+        mutationFn: ({ payload, signal }: ChangeUsernameMutationVariables): Promise<Rsp.Users.UserAccount> =>
+          auth.runProtected(
+            (options) => client.users.changeUsername(payload, options),
+            { signal },
+            generation,
+          ),
+      };
+    },
+    /** 修改登录密码；关闭自动重试，由页面层在成功后执行会话撤销。 */
+    changePassword() {
+      const generation = auth.getSessionGeneration();
+      const keys = createServerQueryKeys(scope, generation);
+      return {
+        mutationKey: keys.changePassword,
+        retry: false,
+        mutationFn: ({ payload, signal }: ChangePasswordMutationVariables): Promise<null> =>
+          auth.runProtected(
+            (options) => client.users.changePassword(payload, options),
+            { signal },
+            generation,
+          ),
       };
     },
   };

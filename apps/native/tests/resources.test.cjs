@@ -829,3 +829,263 @@ test('已知新有效结果使旧轮重读，刷新失败仍保留同区间上�
     items: [measurement(99)], total: 1, complete: true, error: failure,
   });
 });
+
+test('单页历史记录查询按分页参数与认证代次隔离，并与健康失效协同刷新', async (t) => {
+  const calls = [];
+  let version = 1;
+  const harness = await measurementHarness({
+    async list(query) {
+      calls.push({ ...query });
+      return {
+        items: [measurement(query.offset + version)],
+        total: 120,
+        offset: query.offset,
+        limit: query.limit,
+      };
+    },
+    async latest() {
+      return { bloodPressure: null, heartRate: measurement(version), respirationRate: null, oxygenSaturation: null, diabetesRisk: null };
+    },
+  });
+  const page1 = harness.queries.measurementHistoryPage({ ...historyFilter, offset: 0, limit: 50 });
+  const page2 = harness.queries.measurementHistoryPage({ ...historyFilter, offset: 50, limit: 50 });
+  assert.equal(page1.enabled, true);
+  assert.equal(page1.queryKey[4], 'measurements');
+  assert.equal(page1.queryKey[5], 'records');
+  assert.notDeepEqual(page1.queryKey, page2.queryKey);
+
+  observeQuery(t, harness, page1);
+  const firstResult = await harness.queryClient.fetchQuery(page1);
+  const secondResult = await harness.queryClient.fetchQuery(page2);
+  assert.equal(firstResult.items[0].taskId, 1);
+  assert.equal(secondResult.items[0].taskId, 51);
+  assert.equal(secondResult.total, 120);
+  assert.deepEqual(calls.map((item) => [item.offset, item.limit]), [[0, 50], [50, 50]]);
+
+  version = 2;
+  const oldGeneration = harness.auth.getSessionGeneration();
+  await harness.queries.invalidateMeasurements(oldGeneration);
+  assert.equal(harness.queryClient.getQueryData(page1.queryKey).items[0].taskId, 2);
+
+  await harness.auth.signOut();
+  const signedOutOptions = harness.queries.measurementHistoryPage({ ...historyFilter, offset: 0, limit: 50 });
+  assert.equal(signedOutOptions.enabled, false);
+  await harness.auth.signIn({ username: 'another-account', password: 'another-password' });
+  const nextPage1 = harness.queries.measurementHistoryPage({ ...historyFilter, offset: 0, limit: 50 });
+  assert.notDeepEqual(nextPage1.queryKey, page1.queryKey);
+  const countBefore = calls.length;
+  await harness.queries.invalidateMeasurements(oldGeneration);
+  assert.equal(calls.length, countBefore);
+});
+
+test('意见反馈分页查询按认证代次隔离，提交成功仅失效当前代次反馈缓存且不重试', async (t) => {
+  const listCalls = [];
+  let createdCount = 0;
+  const secondListDone = deferred();
+  const harness = createHarness({
+    client: {
+      feedbacks: {
+        async list(query) {
+          listCalls.push({ ...query });
+          const result = {
+            items: [{
+              feedbackId: 100 + createdCount,
+              category: 'suggestion',
+              content: `第${createdCount}版反馈`,
+              contact: null,
+              appVersion: '1.0.3',
+              channel: 'android-cn',
+              createdAt: '2026-11-30 10:00:00',
+              reply: null,
+            }],
+            total: 1 + createdCount,
+            offset: query?.offset ?? 0,
+            limit: query?.limit ?? 10,
+          };
+          if (listCalls.length === 2) secondListDone.resolve();
+          return result;
+        },
+        async create(payload) {
+          createdCount += 1;
+          return {
+            feedbackId: 100 + createdCount,
+            category: payload.category,
+            content: payload.content,
+            contact: payload.contact ?? null,
+            appVersion: payload.appVersion ?? null,
+            channel: 'android-cn',
+            createdAt: '2026-11-30 10:05:00',
+            reply: null,
+          };
+        },
+      },
+    },
+  });
+  const queries = createAppQueries(harness.client, harness.auth, harness.queryClient, harness.scope);
+  assert.equal(queries.feedbacks({ offset: 0, limit: 10 }).enabled, false);
+
+  await harness.credentials.write(tokens());
+  await harness.auth.restore();
+
+  const page1 = queries.feedbacks({ offset: 0, limit: 10 });
+  const page2 = queries.feedbacks({ offset: 10, limit: 10 });
+  assert.equal(page1.enabled, true);
+  assert.notDeepEqual(page1.queryKey, page2.queryKey);
+
+  observeQuery(t, harness, page1);
+  const initialPage = await harness.queryClient.fetchQuery(page1);
+  assert.equal(initialPage.items[0].feedbackId, 100);
+  assert.equal(listCalls.length, 1);
+
+  const mutationOptions = queries.createFeedback();
+  assert.equal(mutationOptions.retry, false);
+  const mutation = harness.queryClient.getMutationCache().build(harness.queryClient, mutationOptions);
+  const created = await mutation.execute({
+    payload: {
+      category: 'problem',
+      content: '测试反馈内容',
+      contact: null,
+      appVersion: '1.0.3',
+    },
+  });
+  assert.equal(created.feedbackId, 101);
+  await secondListDone.promise;
+  await new Promise((resolve) => setImmediate(resolve));
+  const refreshed = harness.queryClient.getQueryData(page1.queryKey);
+  assert.equal(refreshed.items[0].feedbackId, 101);
+  assert.equal(listCalls.length, 2);
+
+  await harness.auth.signOut();
+  assert.equal(queries.feedbacks({ offset: 0, limit: 10 }).enabled, false);
+  assert.equal(harness.queryClient.getQueryData(page1.queryKey), undefined);
+
+  await harness.auth.signIn({ username: 'another-account', password: 'another-password' });
+  const nextPage1 = queries.feedbacks({ offset: 0, limit: 10 });
+  assert.notDeepEqual(nextPage1.queryKey, page1.queryKey);
+});
+
+test('私有头像查询按认证代次隔离，将 Blob 转为内存 data URI、404 视为 null，退出后清空且上传删除同步缓存', async (t) => {
+  let avatarRevision = 0;
+  let avatarAvailable = false;
+  const secondFetchDone = deferred();
+  let getCalls = 0;
+  const harness = createHarness({
+    client: {
+      users: {
+        async getMe() {
+          return {
+            userId: 17,
+            username: 'test-user',
+            avatarUrl: avatarAvailable ? '/api/v1/android-cn/users/me/avatar' : null,
+          };
+        },
+        async getAvatar() {
+          getCalls += 1;
+          if (!avatarAvailable) {
+            throw apiError(404, 'NOT_FOUND');
+          }
+          const bytes = new Uint8Array([0xff, 0xd8, 0xff, avatarRevision]);
+          if (getCalls >= 2) secondFetchDone.resolve();
+          return {
+            body: new Blob([bytes], { type: 'image/jpeg' }),
+            contentType: 'image/jpeg',
+            contentDisposition: null,
+          };
+        },
+        async uploadAvatar() {
+          avatarAvailable = true;
+          avatarRevision += 1;
+          return { avatarUrl: '/api/v1/android-cn/users/me/avatar' };
+        },
+        async deleteAvatar() {
+          avatarAvailable = false;
+          return null;
+        },
+      },
+    },
+  });
+  const queries = createAppQueries(harness.client, harness.auth, harness.queryClient, harness.scope);
+  assert.equal(queries.avatar(true).enabled, false);
+
+  await harness.credentials.write(tokens());
+  await harness.auth.restore();
+
+  // 无头像时传 hasAvatar=false 不触发查询，传 true 遇 404 返回 null。
+  assert.equal(queries.avatar(false).enabled, false);
+  const avatarQuery = queries.avatar(true);
+  assert.equal(avatarQuery.enabled, true);
+  observeQuery(t, harness, avatarQuery);
+  const missingResult = await harness.queryClient.fetchQuery(avatarQuery);
+  assert.equal(missingResult, null);
+
+  // 先缓存 me，随后上传头像应同步 me.avatarUrl 并刷新头像为 data:image/jpeg;base64,...。
+  const meQuery = queries.me();
+  await harness.queryClient.fetchQuery(meQuery);
+  const uploadOpts = queries.uploadAvatar();
+  assert.equal(uploadOpts.retry, false);
+  const uploadMutation = harness.queryClient.getMutationCache().build(harness.queryClient, uploadOpts);
+  await uploadMutation.execute({
+    file: { uri: 'file:///tmp/preset.png', name: 'preset.png', type: 'image/png' },
+  });
+  await secondFetchDone.promise;
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(harness.queryClient.getQueryData(meQuery.queryKey).avatarUrl, '/api/v1/android-cn/users/me/avatar');
+  const uploadedDataUri = harness.queryClient.getQueryData(avatarQuery.queryKey);
+  assert.ok(typeof uploadedDataUri === 'string' && uploadedDataUri.startsWith('data:image/jpeg;base64,'));
+
+  // 删除头像立即将 me.avatarUrl 与头像内存缓存置为 null。
+  const deleteOpts = queries.deleteAvatar();
+  assert.equal(deleteOpts.retry, false);
+  const deleteMutation = harness.queryClient.getMutationCache().build(harness.queryClient, deleteOpts);
+  await deleteMutation.execute({});
+  assert.equal(harness.queryClient.getQueryData(meQuery.queryKey).avatarUrl, null);
+  assert.equal(harness.queryClient.getQueryData(avatarQuery.queryKey), null);
+
+  // 退出后头像缓存彻底清除，换号代次键不同。
+  await harness.auth.signOut();
+  assert.equal(harness.queryClient.getQueryData(avatarQuery.queryKey), undefined);
+  await harness.auth.signIn({ username: 'other-user', password: 'other-password' });
+  assert.notDeepEqual(queries.avatar(true).queryKey, avatarQuery.queryKey);
+});
+
+test('改名与改密 mutation 关闭自动重试并按认证代次隔离', async () => {
+  const received = [];
+  const harness = createHarness({
+    client: {
+      users: {
+        async changeUsername(payload) {
+          received.push({ kind: 'username', payload });
+          return { userId: 17, username: payload.username };
+        },
+        async changePassword(payload) {
+          received.push({ kind: 'password', payload });
+          return null;
+        },
+      },
+    },
+  });
+  const queries = createAppQueries(harness.client, harness.auth, harness.queryClient, harness.scope);
+  await harness.credentials.write(tokens());
+  await harness.auth.restore();
+
+  const renameOpts = queries.changeUsername();
+  const pwdOpts = queries.changePassword();
+  assert.equal(renameOpts.retry, false);
+  assert.equal(pwdOpts.retry, false);
+
+  const renameMutation = harness.queryClient.getMutationCache().build(harness.queryClient, renameOpts);
+  const renamed = await renameMutation.execute({
+    payload: { currentPassword: 'old-password', username: 'new-user-name' },
+  });
+  assert.deepEqual(renamed, { userId: 17, username: 'new-user-name' });
+
+  const pwdMutation = harness.queryClient.getMutationCache().build(harness.queryClient, pwdOpts);
+  const changed = await pwdMutation.execute({
+    payload: { currentPassword: 'old-password', newPassword: 'new-password' },
+  });
+  assert.equal(changed, null);
+  assert.equal(received.length, 2);
+
+  await harness.auth.clearRevokedSession();
+  assert.equal(harness.queryClient.getMutationCache().getAll().length, 0);
+});

@@ -18,9 +18,16 @@ import { FingertipMeasurementScreen } from '@/pages/measurement/FingertipMeasure
 import { FingertipResultsScreen } from '@/pages/measurement/FingertipResults'
 import { BloodPressureMeasurementScreen } from '@/pages/measurement/BloodPressureMeasurement'
 import { BloodPressureResultsScreen } from '@/pages/measurement/BloodPressureResults'
+import { HistoryRecordsScreen } from '@/pages/history/HistoryRecordsScreen'
+import { AboutPrivacyScreen } from '@/pages/user/AboutPrivacyScreen'
+import { AboutScreen } from '@/pages/user/AboutScreen'
+import { AboutTermsScreen } from '@/pages/user/AboutTermsScreen'
 import { AuthScreen } from '@/pages/user/AuthScreen'
-import { LanguageInfoScreen } from '@/pages/user/LanguageInfoScreen'
+import { FeedbackScreen } from '@/pages/user/FeedbackScreen'
 import { PermissionSettingsScreen } from '@/pages/user/PermissionSettingsScreen'
+import { ProfileAccountScreen } from '@/pages/user/ProfileAccountScreen'
+import { ProfileHealthScreen } from '@/pages/user/ProfileHealthScreen'
+import { ProfileScreen } from '@/pages/user/ProfileScreen'
 import { navigationTheme } from '@/shared/theme/navigationTheme'
 import { useFeedback } from '@/shared/components/FeedbackHost'
 import { setUpdatesPresentationRoute } from '@/app/updates/presentation'
@@ -110,6 +117,11 @@ export function RootNavigator() {
           options={{ headerShown: false }}
         />
         <Stack.Screen
+          name="HistoryRecords"
+          component={HistoryRecordsScreen}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
           name="Login"
           component={LoginRouteScreen}
           options={{ title: messages.login, headerShown: false }}
@@ -122,12 +134,42 @@ export function RootNavigator() {
         <Stack.Screen
           name="PermissionSettings"
           component={PermissionSettingsScreen}
-          options={{ title: messages.permissions }}
+          options={{ headerShown: false }}
         />
         <Stack.Screen
-          name="LanguageInfo"
-          component={LanguageInfoScreen}
-          options={{ title: messages.settings }}
+          name="Feedback"
+          component={FeedbackScreen}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="About"
+          component={AboutScreen}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="AboutTerms"
+          component={AboutTermsScreen}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="AboutPrivacy"
+          component={AboutPrivacyScreen}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="Profile"
+          component={ProfileScreen}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="ProfileAccount"
+          component={ProfileAccountScreen}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="ProfileHealth"
+          component={ProfileHealthScreen}
+          options={{ headerShown: false }}
         />
       </Stack.Navigator>
     </NavigationContainer>

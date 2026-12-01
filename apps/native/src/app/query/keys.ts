@@ -9,6 +9,7 @@ export function createServerQueryKeys(scope: AuthScope, generation: number) {
   return {
     root,
     me: [...root, 'me'] as const,
+    avatar: [...root, 'avatar'] as const,
     profile: [...root, 'profile'] as const,
     models: (offset?: number, limit?: number) =>
       [...root, 'models', offset ?? null, limit ?? null] as const,
@@ -18,7 +19,17 @@ export function createServerQueryKeys(scope: AuthScope, generation: number) {
     latestMeasurements: [...root, 'measurements', 'latest'] as const,
     measurementHistory: (metric: string, from: string, to: string) =>
       [...root, 'measurements', 'history', metric, from, to] as const,
+    measurementHistoryPage: (metric: string, from: string, to: string, offset: number, limit: number) =>
+      [...root, 'measurements', 'records', metric, from, to, offset, limit] as const,
+    feedbacksRoot: [...root, 'feedbacks'] as const,
+    feedbacks: (offset?: number, limit?: number) =>
+      [...root, 'feedbacks', offset ?? null, limit ?? null] as const,
+    createFeedback: [...root, 'mutation', 'feedback'] as const,
     updateProfile: [...root, 'mutation', 'profile'] as const,
+    uploadAvatar: [...root, 'mutation', 'avatar', 'upload'] as const,
+    deleteAvatar: [...root, 'mutation', 'avatar', 'delete'] as const,
+    changeUsername: [...root, 'mutation', 'account', 'username'] as const,
+    changePassword: [...root, 'mutation', 'account', 'password'] as const,
   };
 }
 

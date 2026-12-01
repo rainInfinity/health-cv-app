@@ -2,7 +2,7 @@
   "expo": {
     "name": "心沐",
     "slug": "health-cv-app",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "newArchEnabled": true,
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -20,6 +20,20 @@
           "recordAudioAndroid": false,
           "enableBackgroundRecording": false,
           "enableBackgroundPlayback": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "心沐需要访问您的照片以选择自定义头像",
+          "microphonePermission": false,
+          "colors": {
+            "cropToolbarColor": "#FFFFFF",
+            "cropToolbarIconColor": "#087D83",
+            "cropToolbarActionTextColor": "#087D83",
+            "cropBackButtonIconColor": "#262626",
+            "cropBackgroundColor": "#1F2428"
+          }
         }
       ],
       [
@@ -47,7 +61,7 @@
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
       "package": "com.healthcvapp.mobile",
-      "versionCode": 4,
+      "versionCode": 5,
       "intentFilters": [
         {
           "action": "VIEW",

@@ -24,13 +24,35 @@ type FeatureMessageParameters = {
   }
   'pages/history': {
     emptyInterval: { metric: string }
+    recentCountSummary: { recent: number; total: number }
+    historyRecordsTotal: { total: number }
+    historyRecordsEmptyTitle: { metric: string }
+    pageStatus: { page: number; totalPages: number; start: number; end: number }
   }
   'pages/auth': {
     showPassword: { field: string }
     hidePassword: { field: string }
   }
   'pages/permissions': {
-    androidApi: { value: number }
+    detailTitle: { name: string }
+    detailCurrentStatus: { status: string }
+    notificationRuntimeRow: { status: string }
+    notificationAppRow: { status: string }
+    notificationChannelRow: { status: string }
+  },
+  'pages/about': {
+    versionPill: { version: string }
+    currentVersionValue: { version: string }
+    copyEmailA11y: { email: string }
+    legalEffectiveDate: { date: string }
+    legalFooterContact: { email: string }
+  },
+  'pages/feedback': {
+    historyCount: { count: number }
+    loadMore: { count: number }
+  },
+  'pages/profile': {
+    currentAccountHint: { username: string }
   },
   'acquisition/passive': {
     durationBelowMinimum: { seconds: string }

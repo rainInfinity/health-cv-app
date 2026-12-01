@@ -45,6 +45,8 @@ export interface AuthSessionManager {
   register(credentials: Req.Auth.AccountCredentialsRequest): Promise<Rsp.Users.UserAccount>;
   signIn(credentials: Req.Auth.AccountCredentialsRequest): Promise<Rsp.Users.UserAccount>;
   signOut(): Promise<LogoutResult>;
+  /** 服务端已全端作废当前令牌（如改名或改密成功）后清理本地会话且跳过远端登出请求。 */
+  clearRevokedSession(): Promise<LogoutResult>;
   runProtected<TResponse>(
     operation: (options: CloudRequestOptions) => Promise<TResponse>,
     options?: CloudRequestOptions,
@@ -264,12 +266,12 @@ export function createAuthSessionManager(options: AuthSessionOptions): AuthSessi
     }
   }
 
-  async function signOut(): Promise<LogoutResult> {
+  async function executeSignOut(skipRemote: boolean): Promise<LogoutResult> {
     cancelRequests();
     transitionPending = true;
     publish({ status: 'anonymous' });
     try {
-      const result = await command<LogoutResult>('logout');
+      const result = await command<LogoutResult>('logout', skipRemote ? { skipRemote: true } : {});
       try {
         await options.legacyCredentials.delete();
         handoffStorageFailed = false;
@@ -284,6 +286,14 @@ export function createAuthSessionManager(options: AuthSessionOptions): AuthSessi
       transitionPending = false;
       sync();
     }
+  }
+
+  function signOut(): Promise<LogoutResult> {
+    return executeSignOut(false);
+  }
+
+  function clearRevokedSession(): Promise<LogoutResult> {
+    return executeSignOut(true);
   }
 
   async function runProtected<T>(
@@ -333,7 +343,7 @@ export function createAuthSessionManager(options: AuthSessionOptions): AuthSessi
   }
 
   return {
-    state, restore, register, signIn, signOut, runProtected,
+    state, restore, register, signIn, signOut, clearRevokedSession, runProtected,
     getSessionGeneration: () => { sync(); return generation; },
     isAuthenticatedAt: (expected) => { sync(); return expected === generation && state.get().status === 'authenticated'; },
   };

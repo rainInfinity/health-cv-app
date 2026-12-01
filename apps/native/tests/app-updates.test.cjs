@@ -163,3 +163,73 @@ test('无JS业务订阅的原生写链仍拒绝重载，暂停无在途后只恢
     assert.deepEqual(h.calls.slice(-2), ['prepare', 'apply'])
   } finally { h.coordinator.dispose() }
 })
+
+test('手动检查区分未配置、无更新、失败、发现更新，且并发点击不重复请求', async () => {
+  const activities = new UpdateActivityGate()
+  const native = {
+    getSnapshot: () => ({ busyReason: null, reloading: false }),
+    subscribe: () => () => {},
+    async prepareReload() { return 'token' },
+    async cancelReload() {},
+    async completeHandoff() {},
+  }
+  const unconfigured = new UpdateCoordinator(activities, native)
+  assert.equal(await unconfigured.manualCheck(), 'unavailable')
+  unconfigured.dispose()
+
+  const upToDate = harness({ driver: { async check() { return null } } })
+  assert.equal(await upToDate.coordinator.manualCheck(), 'up-to-date')
+  assert.equal(upToDate.coordinator.getSnapshot().phase, 'idle')
+  assert.equal(upToDate.coordinator.getSnapshot().presented, false)
+  upToDate.coordinator.dispose()
+
+  const errored = harness({ driver: { async check() { throw new Error('network') } } })
+  assert.equal(await errored.coordinator.manualCheck(), 'error')
+  assert.equal(errored.coordinator.getSnapshot().phase, 'idle')
+  assert.equal(errored.coordinator.getSnapshot().presented, false)
+  errored.coordinator.dispose()
+
+  const pending = deferred()
+  let checkCount = 0
+  const concurrent = harness({ driver: { check() { checkCount += 1; return pending.promise } } })
+  const first = concurrent.coordinator.manualCheck()
+  const second = concurrent.coordinator.manualCheck()
+  pending.resolve(update)
+  assert.deepEqual(await Promise.all([first, second]), ['available', 'available'])
+  assert.equal(checkCount, 1)
+  assert.equal(concurrent.coordinator.getSnapshot().presented, true)
+  concurrent.coordinator.dispose()
+})
+
+test('手动检查在已有更新、下载中或准备就绪时直接重新唤起弹窗且不中断下载', async () => {
+  const downloadDeferred = deferred()
+  let checks = 0
+  const h = harness({
+    driver: {
+      async check() { checks += 1; return update },
+      download() { return downloadDeferred.promise },
+    },
+  })
+  try {
+    assert.equal(await h.coordinator.manualCheck(), 'available')
+    h.coordinator.dismiss()
+    assert.equal(h.coordinator.getSnapshot().presented, false)
+    assert.equal(await h.coordinator.manualCheck(), 'available')
+    assert.equal(h.coordinator.getSnapshot().presented, true)
+    assert.equal(checks, 1)
+
+    const downloading = h.coordinator.download()
+    h.coordinator.progress(update.hash, 50, 100)
+    h.coordinator.dismiss()
+    assert.equal(await h.coordinator.manualCheck(), 'downloading')
+    assert.equal(h.coordinator.getSnapshot().presented, true)
+    assert.equal(h.coordinator.getSnapshot().received, 50)
+
+    downloadDeferred.resolve(true)
+    await downloading
+    h.coordinator.dismiss()
+    assert.equal(await h.coordinator.manualCheck(), 'ready')
+    assert.equal(h.coordinator.getSnapshot().presented, true)
+    assert.equal(checks, 1)
+  } finally { h.coordinator.dispose() }
+})

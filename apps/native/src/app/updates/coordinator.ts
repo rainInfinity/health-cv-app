@@ -75,6 +75,15 @@ function busyMessage(reason: string | null): string | null {
   return '检测或采集资源尚未释放，请结束后再重启。'
 }
 
+/** 手动检查更新的结构化结果，用于「关于」页决定弹窗或安全 Toast 反馈。 */
+export type ManualUpdateCheckResult =
+  | 'available'
+  | 'up-to-date'
+  | 'downloading'
+  | 'ready'
+  | 'unavailable'
+  | 'error'
+
 /** 公开命令同时防重；业务变为空闲只更新按钮，不执行旧重载请求。 */
 export class UpdateCoordinator {
   private state: AppUpdateState = {
@@ -84,6 +93,7 @@ export class UpdateCoordinator {
   private readonly listeners = new Set<() => void>()
   private driver: UpdateDriver | null = null
   private operation = false
+  private activeCheck: Promise<ManualUpdateCheckResult> | null = null
   private token: string | null = null
   private reloadRequested = false
   private handoff: Promise<void> | null = null
@@ -110,14 +120,48 @@ export class UpdateCoordinator {
   /** 启动检查不阻塞开屏；无更新和检查失败均保持静默。 */
   async check(): Promise<void> {
     if (this.operation || this.driver == null || this.state.update != null) return
+    await this.runCheck()
+  }
+
+  /** 关于页显式触发检查更新；已有更新或下载中仅重新唤起弹窗，不中断在途流程。 */
+  async manualCheck(): Promise<ManualUpdateCheckResult> {
+    if (this.driver == null) return 'unavailable'
+    if (this.state.update != null) {
+      if (!this.state.presented) this.publish({ presented: true })
+      if (this.state.phase === 'downloading') return 'downloading'
+      if (this.state.phase === 'ready' || this.state.phase === 'reloading') return 'ready'
+      return 'available'
+    }
+    if (this.activeCheck != null) return this.activeCheck
+    if (this.operation) return 'unavailable'
+    return this.runCheck()
+  }
+
+  /** 执行单次更新检查并合并并发请求，供启动静默检查与手动检查共用。 */
+  private runCheck(): Promise<ManualUpdateCheckResult> {
+    const driver = this.driver
+    if (driver == null) return Promise.resolve('unavailable')
     this.operation = true
     this.publish({ phase: 'checking' })
-    try {
-      const update = await this.driver.check()
-      this.publish(update == null ? { phase: 'idle' } : { phase: 'available', update, presented: true, error: null })
-    } catch {
-      this.publish({ phase: 'idle' })
-    } finally { this.operation = false }
+    const task = (async (): Promise<ManualUpdateCheckResult> => {
+      try {
+        const update = await driver.check()
+        if (update == null) {
+          this.publish({ phase: 'idle' })
+          return 'up-to-date'
+        }
+        this.publish({ phase: 'available', update, presented: true, error: null })
+        return 'available'
+      } catch {
+        this.publish({ phase: 'idle' })
+        return 'error'
+      } finally {
+        this.operation = false
+        this.activeCheck = null
+      }
+    })()
+    this.activeCheck = task
+    return task
   }
   /** 接纳 SDK 启动策略的检查结果；不会在下载时替换目标版本。 */
   discovered(update: UpdateMetadata | null): void {
