@@ -7,6 +7,10 @@ apply plugin: "org.jetbrains.kotlin.android"
 apply from: '../nitrogen/generated/android/NitroCloudSync+autolinking.gradle'
 
 def setting(name) { rootProject.ext.has(name) ? rootProject.ext.get(name) : project.properties["NitroCloudSync_" + name] }
+def reactNativeArchitectures() {
+  def value = rootProject.getProperties().get("reactNativeArchitectures")
+  return value ? value.split(",") : ["armeabi-v7a", "x86", "x86_64", "arm64-v8a"]
+}
 android {
   namespace "com.margelo.nitro.cloudsync"
   ndkVersion setting("ndkVersion")
@@ -15,7 +19,12 @@ android {
     minSdkVersion setting("minSdkVersion").toInteger()
     targetSdkVersion setting("targetSdkVersion").toInteger()
     testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-    externalNativeBuild { cmake { arguments "-DANDROID_STL=c++_shared", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON" } }
+    externalNativeBuild {
+      cmake {
+        arguments "-DANDROID_STL=c++_shared", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
+        abiFilters (*reactNativeArchitectures())
+      }
+    }
   }
   externalNativeBuild { cmake { path "CMakeLists.txt" } }
   buildFeatures { prefab true }

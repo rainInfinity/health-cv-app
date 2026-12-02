@@ -5,12 +5,12 @@ import type { Components, ComponentsJSON, ExtractTemplateParams, Messages, Trans
 
 import { currentLocale } from './locale'
 import type { AppLocale } from './resolveLocale'
-import enUSTranslations from './locales/en-US.json'
 import zhCNTranslations from './locales/zh-CN.json'
 
+/** 产品固定简体中文，运行时不再将未启用的英文资源打进客户端包。 */
 const translationCache: Record<AppLocale, Components> = {
   'zh-CN': zhCNTranslations,
-  'en-US': enUSTranslations,
+  'en-US': zhCNTranslations,
 }
 
 /** JSON 资源值会扩宽为 string；显式保留界面实际使用的插值参数契约。 */

@@ -11,6 +11,7 @@
       "expo-secure-store",
       "./plugins/with-aliyun-gradle-repositories",
       "./plugins/with-pushy-android",
+      "./plugins/with-android-arm64-only",
       "./plugins/with-android-network-policy",
       "expo-localization",
       [

@@ -65,6 +65,7 @@
     "src/shared/components/FeedbackHost/usePageToast.ts",
     "src/shared/dateTime.ts",
     "src/shared/theme/styled.d.ts",
+    "src/shared/theme/echartsSubpaths.d.ts",
     "src/pages/user/authFormErrors.ts",
     "src/pages/user/AuthScreen/AuthScreen.tsx",
     "src/pages/user/FeedbackScreen/feedbackValidation.ts",

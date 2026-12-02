@@ -5,16 +5,14 @@ import { AccessibilityInfo, Animated, Easing, View, type GestureResponderEvent }
 import SvgChart, { SVGRenderer } from '@wuba/react-native-echarts/svgChart'
 import { init, use } from 'echarts/core'
 import type { ComposeOption, EChartsType } from 'echarts/core'
-import { LineChart } from 'echarts/charts'
+import { install as LineChart } from 'echarts/lib/chart/line/install'
 import type { LineSeriesOption } from 'echarts/charts'
-import {
-  GridComponent,
-  LegendComponent,
-  MarkLineComponent,
-  MarkPointComponent,
-  TooltipComponent,
-  VisualMapComponent,
-} from 'echarts/components'
+import { install as GridComponent } from 'echarts/lib/component/grid/install'
+import { install as LegendPlainComponent } from 'echarts/lib/component/legend/installLegendPlain'
+import { install as MarkLineComponent } from 'echarts/lib/component/marker/installMarkLine'
+import { install as MarkPointComponent } from 'echarts/lib/component/marker/installMarkPoint'
+import { install as TooltipComponent } from 'echarts/lib/component/tooltip/install'
+import { install as VisualMapPiecewiseComponent } from 'echarts/lib/component/visualMap/installVisualMapPiecewise'
 import type {
   GridComponentOption,
   LegendComponentOption,
@@ -39,11 +37,11 @@ import { ChartStage, ChartTitle, LegendButton, LegendRow, LegendStroke, ReadingT
 use([
   LineChart,
   GridComponent,
-  LegendComponent,
+  LegendPlainComponent,
   TooltipComponent,
   MarkPointComponent,
   MarkLineComponent,
-  VisualMapComponent,
+  VisualMapPiecewiseComponent,
   SVGRenderer,
 ])
 

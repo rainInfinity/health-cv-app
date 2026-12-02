@@ -1,27 +1,25 @@
-/** 导出原生导航自绘图标与实际使用的第三方图标。 */
+/** 导出原生导航自绘图标与按单图标子路径引入的第三方图标，避免 Metro 全量打包整套图标库。 */
 
 export { ProductTabIcon } from './ProductTabIcon'
 export type { ProductTabIconKind, ProductTabIconProps } from './ProductTabIcon'
-export {
-  ArrowLeft,
-  ArrowRight,
-  Bell,
-  Camera,
-  ChevronRight,
-  CircleAlert,
-  CircleCheck,
-  CircleQuestionMark,
-  Eye,
-  EyeOff,
-  FileText,
-  Globe,
-  Info,
-  LoaderCircle,
-  MessageSquareText,
-  ShieldCheck,
-  SlidersHorizontal,
-  SquareCheckBig,
-  Upload,
-  UserRound,
-  X,
-} from 'lucide-react-native'
+export { default as ArrowLeft } from 'lucide-react-native/icons/arrow-left'
+export { default as ArrowRight } from 'lucide-react-native/icons/arrow-right'
+export { default as Bell } from 'lucide-react-native/icons/bell'
+export { default as Camera } from 'lucide-react-native/icons/camera'
+export { default as ChevronRight } from 'lucide-react-native/icons/chevron-right'
+export { default as CircleAlert } from 'lucide-react-native/icons/circle-alert'
+export { default as CircleCheck } from 'lucide-react-native/icons/circle-check'
+export { default as CircleQuestionMark } from 'lucide-react-native/icons/circle-question-mark'
+export { default as Eye } from 'lucide-react-native/icons/eye'
+export { default as EyeOff } from 'lucide-react-native/icons/eye-off'
+export { default as FileText } from 'lucide-react-native/icons/file-text'
+export { default as Globe } from 'lucide-react-native/icons/globe'
+export { default as Info } from 'lucide-react-native/icons/info'
+export { default as LoaderCircle } from 'lucide-react-native/icons/loader-circle'
+export { default as MessageSquareText } from 'lucide-react-native/icons/message-square-text'
+export { default as ShieldCheck } from 'lucide-react-native/icons/shield-check'
+export { default as SlidersHorizontal } from 'lucide-react-native/icons/sliders-horizontal'
+export { default as SquareCheckBig } from 'lucide-react-native/icons/square-check-big'
+export { default as Upload } from 'lucide-react-native/icons/upload'
+export { default as UserRound } from 'lucide-react-native/icons/user-round'
+export { default as X } from 'lucide-react-native/icons/x'
