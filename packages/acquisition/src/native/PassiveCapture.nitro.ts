@@ -84,6 +84,8 @@ export interface PassiveCapture extends HybridObject<{ android: 'kotlin' }> {
   getNotificationSettings(): PassiveCaptureNotificationSettings
   /** 查询当前应用是否已忽略系统电池优化；Android 6.0 以下无需授权返回 true。 */
   isIgnoringBatteryOptimizations(): boolean
+  /** 在当前 Activity 上拉起系统忽略电池优化授权，结束后返回最新真实白名单状态。 */
+  requestIgnoreBatteryOptimizations(): Promise<boolean>
   setConfig(config: PassiveCaptureConfig): Promise<PassiveCaptureCommandResult>
   /** 服务关闭时设置产品归属；null JSON 表示独立本地模式。 */
   setProductContext(contextJson: string): Promise<PassiveCaptureCommandResult>

@@ -45,5 +45,6 @@ export const permissionService = createPermissionService({
   },
   queryNotificationSettings: async () => passiveCaptureClient.getNotificationSettings(),
   checkBatteryOptimization: async () => passiveCaptureClient.isIgnoringBatteryOptimizations(),
+  requestBatteryOptimization: () => passiveCaptureClient.requestIgnoreBatteryOptimizations(),
   openAppSettings: () => Linking.openSettings(),
 })

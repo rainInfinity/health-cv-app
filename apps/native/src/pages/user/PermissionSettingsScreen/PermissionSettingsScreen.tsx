@@ -227,6 +227,20 @@ export function PermissionSettingsScreen() {
     [messages.requestErrorToast, refresh, showToast],
   )
 
+  /** 显式拉起系统忽略电池优化授权，并在返回后立即刷新真实状态。 */
+  const runBatteryOptimizationRequest = useCallback(async () => {
+    if (requestLock.current) return
+    requestLock.current = true
+    try {
+      await permissionService.requestBatteryOptimization()
+      await refresh()
+    } catch {
+      showToast({ tone: 'error', message: messages.requestErrorToast, showLabel: false })
+    } finally {
+      requestLock.current = false
+    }
+  }, [messages.requestErrorToast, refresh, showToast])
+
   /** 打开当前应用的系统设置页，返回前台时自动重新核对真实快照。 */
   const openSettings = useCallback(async () => {
     try {
@@ -392,6 +406,30 @@ export function PermissionSettingsScreen() {
       return
     }
 
+    const canRequestBatteryOptimization = apiLevel != null
+      && apiLevel >= 23
+      && snapshot?.batteryOptimization === 'denied'
+    const backgroundActions: FeedbackAction[] = canRequestBatteryOptimization
+      ? [
+          {
+            label: messages.enableNow,
+            primary: true,
+            onPress: runBatteryOptimizationRequest,
+          },
+          {
+            label: messages.openSystemSettings,
+            primary: false,
+            onPress: openSettings,
+          },
+        ]
+      : [
+          {
+            label: messages.openSystemSettings,
+            primary: true,
+            onPress: openSettings,
+          },
+          { label: messages.close, primary: false },
+        ]
     showModal({
       title: messages.detailTitle({ name: messages.backgroundLabel }),
       message: [
@@ -400,14 +438,7 @@ export function PermissionSettingsScreen() {
         messages.backgroundDetailHint,
       ].join('\n'),
       closeLabel: messages.close,
-      actions: [
-        {
-          label: messages.openSystemSettings,
-          primary: true,
-          onPress: openSettings,
-        },
-        { label: messages.close, primary: false },
-      ],
+      actions: backgroundActions,
     })
   }
 

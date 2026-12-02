@@ -51,6 +51,12 @@ export class PassiveCaptureClient {
     return this.native.isIgnoringBatteryOptimizations()
   }
 
+  /** 显式拉起系统忽略电池优化授权弹窗（不支持时兜底电池优化列表），返回结束后最新状态，不启动服务。 */
+  requestIgnoreBatteryOptimizations(): Promise<boolean> {
+    this.ensureAndroid()
+    return this.native.requestIgnoreBatteryOptimizations()
+  }
+
   /** 保存未启用时生效的周期和正式测量时长配置。 */
   async setConfig(config: PassiveCaptureConfig): Promise<void> {
     this.unwrap(await this.native.setConfig(config))

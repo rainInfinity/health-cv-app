@@ -2,7 +2,7 @@
   "expo": {
     "name": "心沐",
     "slug": "health-cv-app",
-    "version": "1.0.4",
+    "version": "1.0.7",
     "newArchEnabled": true,
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -52,7 +52,8 @@
         "CAMERA",
         "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_CAMERA",
-        "POST_NOTIFICATIONS"
+        "POST_NOTIFICATIONS",
+        "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
       ],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
@@ -62,7 +63,7 @@
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
       "package": "com.healthcvapp.mobile",
-      "versionCode": 5,
+      "versionCode": 8,
       "intentFilters": [
         {
           "action": "VIEW",

@@ -15,6 +15,7 @@ function createService(options = {}) {
     appNotificationsEnabled = true,
     channelState = 'enabled',
     batteryOptimization = false,
+    batteryOptimizationRequestResult = true,
     cameraRequestResult = 'granted',
     notificationRequestResult = 'granted',
     failedReads = [],
@@ -27,6 +28,7 @@ function createService(options = {}) {
     requestNotificationRuntime: 0,
     queryNotificationSettings: 0,
     checkBatteryOptimization: 0,
+    requestBatteryOptimization: 0,
     openAppSettings: 0,
   };
   const service = createPermissionService({
@@ -62,6 +64,10 @@ function createService(options = {}) {
       if (failedReads.includes('checkBatteryOptimization')) throw new Error('battery query failed');
       return batteryOptimization;
     },
+    async requestBatteryOptimization() {
+      calls.requestBatteryOptimization += 1;
+      return batteryOptimizationRequestResult;
+    },
     async openAppSettings() { calls.openAppSettings += 1; },
   });
   return { service, calls };
@@ -93,6 +99,7 @@ test('Android 13 以上映射运行时授权、传感器、应用通知、未创
     requestNotificationRuntime: 0,
     queryNotificationSettings: 1,
     checkBatteryOptimization: 1,
+    requestBatteryOptimization: 0,
     openAppSettings: 0,
   });
 });
@@ -142,19 +149,27 @@ test('请求方法只在显式调用时触达对应权限 API', async () => {
   const { service, calls } = createService({
     cameraRequestResult: 'blocked',
     notificationRequestResult: 'denied',
+    batteryOptimizationRequestResult: true,
   });
 
   await service.getSnapshot();
   assert.equal(calls.requestCamera, 0);
   assert.equal(calls.requestNotificationRuntime, 0);
+  assert.equal(calls.requestBatteryOptimization, 0);
   assert.equal(await service.requestCamera(), 'blocked');
   assert.equal(await service.requestNotifications(), 'denied');
+  assert.equal(await service.requestBatteryOptimization(), true);
   assert.equal(calls.requestCamera, 1);
   assert.equal(calls.requestNotificationRuntime, 1);
+  assert.equal(calls.requestBatteryOptimization, 1);
 
   const preAndroid13 = createService({ apiLevel: 32 });
   assert.equal(await preAndroid13.service.requestNotifications(), 'not-required');
   assert.equal(preAndroid13.calls.requestNotificationRuntime, 0);
+
+  const preAndroid6 = createService({ apiLevel: 22 });
+  assert.equal(await preAndroid6.service.requestBatteryOptimization(), true);
+  assert.equal(preAndroid6.calls.requestBatteryOptimization, 0);
 });
 
 test('非 Android 平台不读取或请求 Android 权限', async () => {
@@ -170,6 +185,7 @@ test('非 Android 平台不读取或请求 Android 权限', async () => {
   });
   assert.equal(await service.requestCamera(), 'unknown');
   assert.equal(await service.requestNotifications(), 'unknown');
+  assert.equal(await service.requestBatteryOptimization(), false);
   assert.equal(calls.checkCamera, 0);
   assert.equal(calls.requestCamera, 0);
   assert.equal(calls.checkSensors, 0);
@@ -177,4 +193,5 @@ test('非 Android 平台不读取或请求 Android 权限', async () => {
   assert.equal(calls.requestNotificationRuntime, 0);
   assert.equal(calls.queryNotificationSettings, 0);
   assert.equal(calls.checkBatteryOptimization, 0);
+  assert.equal(calls.requestBatteryOptimization, 0);
 });

@@ -2,10 +2,17 @@
 
 import { atom, computed, type ReadableAtom } from 'nanostores'
 import { createPassiveCaptureClient } from '@health-cv-app/acquisition'
-import type { PassiveCaptureSnapshot } from '@health-cv-app/acquisition'
-import { Linking } from 'react-native'
+import type { PassiveCaptureConfig, PassiveCaptureSnapshot } from '@health-cv-app/acquisition'
+import { Linking, Platform } from 'react-native'
+import { requestBatteryOptimizationBeforeEnable } from '@/app/passive-capture-guidance'
 import { updateActivities } from '@/app/updates/activity'
 import type { RPPGProductContext } from '@health-cv-app/acquisition'
+
+/** 产品无扰心率采集配置：600 秒周期与 10 秒正式测量时长，启用前写入以覆盖设备遗留旧值。 */
+const PASSIVE_CAPTURE_CONFIG: PassiveCaptureConfig = {
+  intervalSeconds: 600,
+  measurementDurationSeconds: 10,
+}
 
 /** 应用进程唯一的被动采集 Nitro 控制对象。 */
 export const passiveCaptureClient = createPassiveCaptureClient()
@@ -108,6 +115,24 @@ async function runPassiveCaptureCommand(command: () => Promise<void>, blocksRelo
   }
 }
 
+/** 读取 Android 忽略电池优化真实状态；非 Android 或查询异常时返回 null，不阻断弹窗展示。 */
+export function readIgnoringBatteryOptimizations(): boolean | null {
+  if (Platform.OS !== 'android') return null
+  try {
+    return passiveCaptureClient.isIgnoringBatteryOptimizations()
+  } catch {
+    return null
+  }
+}
+
+/** 判断当前设备是否为支持系统忽略电池优化申请的 Android 6 及以上版本。 */
+function supportsAndroidBatteryOptimizationRequest(): boolean {
+  if (Platform.OS !== 'android') return false
+  const version = Platform.Version
+  const apiLevel = typeof version === 'number' ? version : Number.parseInt(version, 10)
+  return Number.isFinite(apiLevel) && apiLevel >= 23
+}
+
 /** 知情确认后才授权并启用；取消或仅打开设置绝不执行 enable。 */
 export function enablePassiveCapture(
   showBackgroundActivity: (decide: (decision: 'enable' | 'settings' | 'cancel') => void) => void,
@@ -127,8 +152,14 @@ export function enablePassiveCapture(
     commandBusyAtom.set(false)
     releaseActivity()
     if (decision === 'enable') void runPassiveCaptureCommand(async () => {
+      await requestBatteryOptimizationBeforeEnable({
+        supportsBatteryOptimizationRequest: supportsAndroidBatteryOptimizationRequest(),
+        isIgnoringBatteryOptimizations: readIgnoringBatteryOptimizations,
+        requestIgnoreBatteryOptimizations: () => passiveCaptureClient.requestIgnoreBatteryOptimizations(),
+      })
       const prepared = await prepare?.()
       if (prepared && !prepared.isCurrent()) throw { code: 'SESSION_CHANGED' }
+      await passiveCaptureClient.setConfig(PASSIVE_CAPTURE_CONFIG)
       await passiveCaptureClient.setProductContext(prepared?.context)
       await passiveCaptureClient.enable()
     })

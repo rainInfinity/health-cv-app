@@ -33,6 +33,7 @@
     "src/app/i18n/localeState.ts",
     "src/app/storage/persistentEngine.ts",
     "src/app/permissions/permissionServiceCore.ts",
+    "src/app/passive-capture-guidance.ts",
     "src/app/preferences/types.ts",
     "src/app/preferences/measurementGuide.ts",
     "src/app/measurement/entry.ts",

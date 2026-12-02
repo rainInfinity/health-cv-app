@@ -55,6 +55,8 @@ export interface PermissionServiceDependencies {
   queryNotificationSettings(): Promise<NativeNotificationSettings>
   /** 查询 Android 6 及以上应用是否已忽略系统电池优化，不弹出系统对话框。 */
   checkBatteryOptimization(): Promise<boolean>
+  /** 在用户明确操作后拉起 Android 系统忽略电池优化授权，返回结束后最新状态。 */
+  requestBatteryOptimization(): Promise<boolean>
   /** 打开当前应用的系统设置页面。 */
   openAppSettings(): Promise<void>
 }
@@ -67,6 +69,8 @@ export interface PermissionService {
   requestCamera(): Promise<PermissionRequestResult>
   /** 仅在 Android 13 及以上明确操作后请求通知权限。 */
   requestNotifications(): Promise<PermissionRequestResult>
+  /** 仅在 Android 6 及以上明确操作后请求忽略系统电池优化，不启用被动服务。 */
+  requestBatteryOptimization(): Promise<boolean>
   /** 打开应用系统设置，由用户自行更改权限。 */
   openAppSettings(): Promise<void>
 }
@@ -158,10 +162,18 @@ export function createPermissionService(
     return dependencies.requestNotificationRuntime()
   }
 
+  /** Android 6 以下无需忽略电池优化授权；仅在明确触发时拉起系统弹窗，不启动采集。 */
+  async function requestBatteryOptimization(): Promise<boolean> {
+    if (!isAndroid) return false
+    if (apiLevel != null && apiLevel < 23) return true
+    return dependencies.requestBatteryOptimization()
+  }
+
   return {
     getSnapshot,
     requestCamera,
     requestNotifications,
+    requestBatteryOptimization,
     openAppSettings: dependencies.openAppSettings,
   }
 }
