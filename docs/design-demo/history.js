@@ -1,11 +1,17 @@
 /** 趋势页的周期筛选、同源统计、趋势图与最近记录；不生成医学评估。 */
-import { dates, formatRiskLevel, records } from './data.js';
+import { dates, formatRiskLevel, records, recordTimes } from './data.js';
 import { escapeHtml, icon } from './ui.js';
 import { init, color as chartColor } from '/vendor/echarts.esm.min.js';
 
 /** 将日历日期转换为 UTC，避免夏令时改变周期天数。 */
 function calendarDate(value) {
   return new Date(`${value}T00:00:00Z`);
+}
+
+/** 按 UTC 解释日历日期与 HH:mm，用于与趋势图 useUTC 坐标一致。 */
+function recordTimestamp(date, time = '08:30') {
+  const [hours = 0, minutes = 0] = time.split(':').map(Number);
+  return calendarDate(date).getTime() + (hours * 60 + minutes) * 60_000;
 }
 
 /** 以日历日期格式输出周期边界。 */
@@ -101,7 +107,7 @@ export function formatDateTimeFull(date, time = '08:30') {
 
 /** 将趋势页样例日期格式化为与详细结果页一致的完整中文日期时间。 */
 export function formatRecordFullTime(index) {
-  return formatDateTimeFull(dates[index], '08:30');
+  return formatDateTimeFull(dates[index], recordTimes[index] ?? '08:30');
 }
 
 
@@ -283,7 +289,7 @@ function recordRow(metricIndex, index) {
   return renderRecordRow({
     metricIndex,
     date: dates[index],
-    time: '08:30',
+    time: recordTimes[index] ?? '08:30',
     readingText: reading(metricIndex, index),
     source: recordSource(metricIndex, index),
     action: 'record',
@@ -292,11 +298,30 @@ function recordRow(metricIndex, index) {
   });
 }
 
-/** 以日历时钟显示图表日期；固定样例的测量时刻为 08:30。 */
+/** 以日历时钟显示图表日期。 */
 function chartDate(value, timeOnly = false) {
   const date = new Date(value);
   const time = `${String(date.getUTCHours()).padStart(2, '0')}:${String(date.getUTCMinutes()).padStart(2, '0')}`;
   return timeOnly ? time : `${date.getUTCMonth() + 1}月${date.getUTCDate()}日 ${time}`;
+}
+
+/** 日粒度按当日实际记录动态计算 X 轴起止时间，避免固定 24 小时刻度导致数据聚集。 */
+function dailyTimeBounds(times, dayStart, dayEnd) {
+  const first = Math.min(...times);
+  const last = Math.max(...times);
+  const span = last - first;
+  if (span === 0) {
+    const halfWindow = 30 * 60_000;
+    return {
+      min: Math.max(dayStart, first - halfWindow),
+      max: Math.min(dayEnd, last + halfWindow),
+    };
+  }
+  const pad = Math.max(2 * 60_000, Math.round((span * 0.08) / 60_000) * 60_000);
+  return {
+    min: Math.max(dayStart, first - pad),
+    max: Math.min(dayEnd, last + pad),
+  };
 }
 
 /** 按实际日期绘制平滑趋势、渐变面积、均值虚线与异常分段着色；平滑仅影响连线，不改写读数或补零。 */
@@ -304,6 +329,10 @@ function chartOptions({ metric, indices, times, from, to, statistics }, plot) {
   const styles = getComputedStyle(plot);
   const color = (name) => styles.getPropertyValue(name).trim();
   const day = 86_400_000;
+  const isSingleDay = from === to;
+  const dayStart = calendarDate(from).getTime();
+  const dayEnd = calendarDate(to).getTime() + day - 1;
+  const xBounds = isSingleDay ? dailyTimeBounds(times, dayStart, dayEnd) : { min: dayStart, max: dayEnd };
   const singleSeries = metric.values.length === 1;
   const lowColor = color('--accent-blue');
   const highColor = color('--accent-rose');
@@ -343,12 +372,13 @@ function chartOptions({ metric, indices, times, from, to, statistics }, plot) {
       },
     },
     xAxis: {
-      type: 'time', min: calendarDate(from).getTime(), max: calendarDate(to).getTime() + day - 1,
-      splitNumber: from === to ? 4 : 3,
+      type: 'time', min: xBounds.min, max: xBounds.max,
+      ...(isSingleDay ? { minInterval: 60_000 } : {}),
+      splitNumber: isSingleDay ? 4 : 3,
       axisLine: { show: false }, axisTick: { show: false }, splitLine: { show: false },
       axisLabel: {
-        color: color('--muted'), fontSize: 12, hideOverlap: true, showMinLabel: true, alignMinLabel: 'left',
-        formatter: (value) => from === to ? chartDate(value, true) : `${new Date(value).getUTCMonth() + 1}/${new Date(value).getUTCDate()}`,
+        color: color('--muted'), fontSize: 12, hideOverlap: true, showMinLabel: !isSingleDay, alignMinLabel: 'left',
+        formatter: (value) => isSingleDay ? chartDate(value, true) : `${new Date(value).getUTCMonth() + 1}/${new Date(value).getUTCDate()}`,
       },
     },
     yAxis: {
@@ -368,6 +398,7 @@ function chartOptions({ metric, indices, times, from, to, statistics }, plot) {
       const avgLineColor = statusColor(avgStatus, singleSeries ? color('--action') : seriesColor);
       const avgLabelColor = statusTextColor(avgStatus, singleSeries ? color('--action') : (index ? '#1D9B7B' : color('--action')));
       const labelAlign = (value) => {
+        if (indices.length === 1) return 'center';
         const position = indices.findIndex((sample) => values[sample] === value);
         return position === 0 ? 'left' : position >= indices.length - 2 ? 'right' : 'center';
       };
@@ -550,7 +581,7 @@ export function mountHistoryPanel(panel) {
     const statistics = !isRisk && available ? summary(metric, indices) : [];
     const emptyMessage = isRisk ? '暂无评估记录' : '这个区间还没有测量记录';
     const quick = quickMeasures[metricIndex] ?? quickMeasures[0];
-    current = { metric, indices, times: indices.map((position) => calendarDate(dates[position]).getTime() + 8.5 * 3_600_000), from, to, statistics };
+    current = { metric, indices, times: indices.map((position) => recordTimestamp(dates[position], recordTimes[position])), from, to, statistics };
     pointer = undefined;
     lastPoint = null;
     trendSection.hidden = isRisk;

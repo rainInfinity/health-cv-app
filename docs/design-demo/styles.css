@@ -422,7 +422,7 @@ button.record-row:active { opacity: .65; }
 .error-date { font-size: 12px; line-height: 20px; color: var(--ink); margin-top: 8px; }
 .card { padding: 24px; }
 .profile { display: flex; align-items: center; gap: 16px; width: 100%; padding: 0; border: 0; background: transparent; color: var(--ink); text-align: left; margin: 8px 0 24px; }
-.avatar { width: 76px; height: 76px; flex-shrink: 0; border-radius: 50%; overflow: hidden; background: #FFFFFFc9; display: grid; place-items: center; color: var(--action); }
+.avatar { width: 76px; height: 76px; flex-shrink: 0; border-radius: 50%; overflow: hidden; background: #FFFFFFc9; display: grid; place-items: center; color: var(--action); border: 4px solid var(--surface); box-shadow: 0 4px 14px color-mix(in srgb, var(--ink) 8%, transparent); }
 .avatar .icon { width: 32px; height: 32px; }
 .profile h2 { font-size: 24px; line-height: 32px; margin: 0; font-weight: 600; }
 .profile p { font-size: 14px; line-height: 20px; color: var(--secondary); margin: 4px 0 0; }
@@ -922,8 +922,8 @@ button.record-row:active { opacity: .65; }
 .profile-flat-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 14px 6px 20px; }
 .profile-flat-head .profile-flat-title { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--secondary); }
 .profile-avatar { width: 56px; height: 56px; flex-shrink: 0; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--brand-subtle); color: var(--action); }
-.profile-avatar.is-hero { width: 84px; height: 84px; box-shadow: 0 0 0 4px var(--surface), 0 4px 14px color-mix(in srgb, var(--ink) 8%, transparent); }
-.profile-avatar.is-hero .icon { width: 38px; height: 38px; }
+.profile-avatar.is-hero { width: 104px; height: 104px; border: 4px solid var(--surface); box-shadow: 0 4px 14px color-mix(in srgb, var(--ink) 8%, transparent); }
+.profile-avatar.is-hero .icon { width: 46px; height: 46px; }
 .profile-avatar.is-large { width: 72px; height: 72px; }
 .profile-avatar.is-large .icon { width: 32px; height: 32px; }
 .profile-avatar.is-mint, .avatar.is-mint { background: color-mix(in srgb, var(--mint) 18%, var(--surface)); color: var(--action); }
@@ -959,16 +959,67 @@ button.record-row:active { opacity: .65; }
 .profile-edit-form { display: flex; flex-direction: column; gap: 16px; }
 .profile-edit-hero { padding: 14px 20px 6px; }
 .profile-accuracy-tip { display: flex; align-items: flex-start; gap: 8px; margin: 4px 20px 0; padding: 10px 12px; border-radius: 12px; background: var(--brand-subtle); color: var(--action); font-size: 12px; line-height: 18px; }
+.profile-accuracy-tip-icon { display: inline-flex; flex-shrink: 0; }
 .profile-accuracy-tip .icon { width: 16px; height: 16px; margin-top: 1px; flex-shrink: 0; }
+.profile-accuracy-tip.is-warning { background: color-mix(in srgb, var(--accent-rose) 10%, var(--surface)); color: var(--accent-rose-muted); border: 1px solid color-mix(in srgb, var(--accent-rose) 22%, transparent); }
+.profile-accuracy-tip.is-ready { background: color-mix(in srgb, var(--mint) 16%, var(--surface)); color: var(--action); }
 .profile-flat-group { display: flex; flex-direction: column; }
+.profile-flat-group-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 20px 8px; }
+.profile-flat-group-head .profile-flat-title { margin: 0; }
+.profile-completeness-tag { padding: 2px 8px; border-radius: var(--radius-pill); background: var(--subtle); color: var(--secondary); font-size: 11px; line-height: 16px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.profile-completeness-tag.is-complete { background: var(--brand-subtle); color: var(--action); }
+.profile-required-mark { margin-left: 3px; color: var(--accent-rose); font-weight: 600; }
+.profile-name-row.is-missing-error > input { border-color: var(--feedback-error); background: color-mix(in srgb, var(--feedback-error) 5%, var(--surface)); }
+.profile-gender-field.is-missing-error .profile-gender-card { border-color: color-mix(in srgb, var(--feedback-error) 70%, transparent); background: color-mix(in srgb, var(--feedback-error) 4%, var(--surface)); }
+.profile-row.is-missing-error { margin-inline: -8px; padding-inline: 8px; border-radius: 10px; background: color-mix(in srgb, var(--feedback-error) 6%, var(--surface)); }
+.profile-row.is-missing-error .profile-row-value.is-empty { color: var(--feedback-error); font-weight: 500; }
+.profile-health-error { margin: 0 0 10px; text-align: center; }
+/* 首页与功能页健康资料未完善轻量引导条，以及引导／检测拦截弹窗样式。 */
+.health-guide-slot { margin-bottom: 12px; }
+.health-guide-slot[hidden] { display: none; }
+.health-guide-banner { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--primary) 26%, transparent); border-radius: 16px; background: linear-gradient(135deg, color-mix(in srgb, var(--brand-subtle) 82%, var(--surface)), var(--surface)); box-shadow: var(--shadow); text-align: left; }
+.health-guide-banner-icon { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 10px; background: color-mix(in srgb, var(--primary) 14%, var(--surface)); color: var(--action); }
+.health-guide-banner-icon .icon { width: 18px; height: 18px; }
+.health-guide-banner-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.health-guide-banner-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.health-guide-banner-head strong { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.health-guide-progress-pill { padding: 1px 6px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--primary) 16%, var(--surface)); color: var(--action); font-size: 11px; line-height: 16px; font-weight: 600; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.health-guide-banner-desc { font-size: 12px; line-height: 17px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.health-guide-banner-cta { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; color: var(--action); font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap; }
+.health-guide-banner-cta .icon { width: 15px; height: 15px; }
+.health-guide-dialog, .health-gate-dialog { display: flex; flex-direction: column; align-items: stretch; }
+.health-guide-badge, .health-gate-badge { display: grid; place-items: center; width: 52px; height: 52px; margin: 4px auto 12px; border-radius: 50%; }
+.health-guide-badge { background: var(--brand-subtle); color: var(--action); }
+.health-gate-badge { background: color-mix(in srgb, var(--accent-rose) 12%, var(--surface)); color: var(--accent-rose); }
+.health-guide-badge .icon, .health-gate-badge .icon { width: 24px; height: 24px; }
+.health-guide-lead, .health-gate-lead { margin: 0 0 14px; text-align: center; font-size: 14px; line-height: 22px; color: var(--secondary); }
+.health-guide-progress-card, .health-gate-missing-box { padding: 12px 14px; border-radius: 14px; background: var(--canvas); border: 1px solid var(--border); }
+.health-gate-missing-box { border-color: color-mix(in srgb, var(--accent-rose) 22%, var(--border)); background: color-mix(in srgb, var(--accent-rose) 4%, var(--surface)); }
+.health-guide-progress-meta, .health-gate-missing-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; line-height: 18px; color: var(--secondary); }
+.health-guide-progress-meta strong { color: var(--action); font-weight: 600; font-variant-numeric: tabular-nums; }
+.health-gate-missing-head strong { color: var(--accent-rose-muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.health-guide-progress-track { height: 6px; margin: 8px 0 12px; border-radius: var(--radius-pill); background: var(--border); overflow: hidden; }
+.health-guide-progress-fill { display: block; height: 100%; border-radius: inherit; background: var(--gradient-button); transition: width 220ms ease; }
+.health-guide-checklist { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; }
+.health-guide-checklist li { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: var(--radius-pill); font-size: 12px; line-height: 18px; }
+.health-guide-checklist li.is-done { background: var(--brand-subtle); color: var(--action); font-weight: 500; }
+.health-guide-checklist li.is-missing { background: var(--surface); border: 1px solid var(--border); color: var(--secondary); }
+.health-guide-check-dot { display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }
+.health-guide-checklist li.is-done .health-guide-check-dot { background: var(--action); color: var(--surface); }
+.health-guide-checklist li.is-done .health-guide-check-dot .icon { width: 10px; height: 10px; stroke-width: 2.5; }
+.health-guide-checklist li.is-missing .health-guide-check-dot { border: 1.5px solid var(--border); }
+.health-gate-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.health-gate-tag { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--accent-rose) 12%, var(--surface)); color: var(--accent-rose-muted); font-size: 12px; line-height: 18px; font-weight: 500; }
+#sheet-content .health-guide-dialog .cta,
+#sheet-content .health-gate-dialog .cta { margin-top: 16px; }
 .profile-flat-title { margin: 0 20px 8px; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--muted); }
 .profile-flat-section { padding: 12px 20px 16px; background: var(--surface); border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
 .profile-flat-section > .profile-history-row:first-child { padding-top: 0; }
 .profile-edit-footer { padding: 8px var(--page-gutter) 0; }
 .account-avatar-editor { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 4px 0; }
 .account-avatar-trigger { position: relative; border: 0; padding: 0; background: transparent; border-radius: 50%; }
-.account-avatar-badge { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 28px; height: 28px; border: 2px solid var(--surface); border-radius: 50%; background: var(--action); color: var(--surface); }
-.account-avatar-badge .icon { width: 14px; height: 14px; }
+.account-avatar-badge { position: absolute; right: 1px; bottom: 1px; display: grid; place-items: center; width: 30px; height: 30px; border: 2px solid var(--surface); border-radius: 50%; background: var(--action); color: var(--surface); }
+.account-avatar-badge .icon { width: 15px; height: 15px; }
 .account-avatar-link { border: 0; background: transparent; padding: 4px 12px; color: var(--action); font-size: 14px; line-height: 20px; font-weight: 500; }
 .avatar-sheet { display: flex; flex-direction: column; flex: 1; min-width: 0; padding-bottom: max(20px, env(safe-area-inset-bottom, 0px)); }
 .avatar-preset-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 10px; padding: 18px 16px 8px; }
@@ -1079,10 +1130,14 @@ button.record-row:active { opacity: .65; }
 #sheet-overlay { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; padding: 24px 16px; background: #26262655; }
 #sheet-overlay[hidden] { display: none; }
 #sheet { position: relative; inset: auto; width: 100%; min-width: 0; max-width: 100%; max-height: 100%; overflow: auto; overscroll-behavior: contain; margin: 0; border: 1px solid var(--border); padding: 24px; border-radius: var(--radius); color: var(--ink); background: var(--surface); box-shadow: var(--shadow-overlay); overflow-wrap: anywhere; }
-.sheet-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
-.sheet-header h2 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; }
-.sheet-close { width: 44px; height: 44px; border: 0; background: var(--subtle); border-radius: 50%; font-size: 24px; flex-shrink: 0; }
-#sheet[data-confirm-only="true"] .sheet-header { justify-content: center; }
+.sheet-header { display: flex; justify-content: center; align-items: center; min-height: 28px; margin-bottom: 16px; }
+#sheet:has(.sheet-close:not([hidden])) .sheet-header { padding-inline: 28px; }
+.sheet-header h2 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; text-align: center; }
+.sheet-close { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; border-radius: 50%; color: var(--secondary); flex-shrink: 0; }
+.sheet-close::before { content: ''; position: absolute; width: 28px; height: 28px; border-radius: 50%; background: var(--subtle); transition: background-color 140ms ease; }
+.sheet-close:hover::before { background: var(--border); }
+.sheet-close:focus-visible { outline-offset: -6px; }
+.sheet-close .icon { position: relative; z-index: 1; width: 16px; height: 16px; }
 #sheet-content { font-size: 14px; line-height: 24px; }
 #sheet-content p { color: var(--secondary); }
 #sheet-content .cta { margin-top: 20px; }
@@ -1185,7 +1240,7 @@ button.record-row:active { opacity: .65; }
 .toast[data-status=loading] { --toast-tone: var(--feedback-loading); }
 .toast-icon { display: grid; place-items: center; width: 64px; height: 64px; flex-shrink: 0; color: var(--toast-tone); }
 .toast-icon .icon { width: 64px; height: 64px; }
-/* 我的二级子页：权限设置、意见反馈、关于及用户守则／隐私协议阅读页。 */
+/* 我的二级子页：权限设置、意见反馈、关于及用户协议／隐私政策阅读页。 */
 .account-subpage { display: flex; flex-direction: column; gap: 16px; padding-top: 8px; }
 .settings-list-section { padding-top: 2px; padding-bottom: 2px; }
 .settings-action-row, .settings-static-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 12px 0; border: 0; background: transparent; text-align: left; color: var(--ink); }

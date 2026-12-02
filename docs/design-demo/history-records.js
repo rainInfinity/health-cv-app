@@ -1,5 +1,5 @@
 /** 独立历史记录页：顶部指标选择、按起止日期筛选、默认覆盖最近 50 条记录与每页 50 条分页。 */
-import { dates, formatRiskLevel, records } from './data.js';
+import { dates, formatRiskLevel, records, recordTimes } from './data.js';
 import { formatDateTimeFull, rangeLabel, recordSource, renderRecordRow, targetRouteForSource } from './history.js';
 import { escapeHtml, icon } from './ui.js';
 
@@ -106,11 +106,12 @@ function buildHistoryRecordEntries() {
     });
   }
 
-  // 2026-10-01 至 2026-11-01 保留与趋势页一致的 08:30 记录，并在部分日期增加晚间记录
+  // 2026-10-01 至 2026-11-01 保留与趋势页一致的记录，并在部分单条日期增加晚间记录
+  const syntheticEveningDates = new Set();
   dates.forEach((date, index) => {
     pushEntry({
       date,
-      time: '08:30',
+      time: recordTimes[index] ?? '08:30',
       systolic: records[0].values[0][index],
       diastolic: records[0].values[1][index],
       heart: records[1].values[0][index],
@@ -119,8 +120,10 @@ function buildHistoryRecordEntries() {
       risk: records[4].values[0][index],
       heartSource: recordSource(1, index),
     });
-    // 10 月偶数日（不含 11 月 1 日）补充一条晚间记录，使 10 月至边界日期自然超过 50 条
-    if (index < 31 && index % 2 === 1) {
+    // 10 月偶数日（不含已有同日多条的 10 月 31 日与 11 月 1 日）补充一条晚间记录，使 10 月至边界日期自然超过 50 条
+    const dayOfMonth = Number(date.slice(-2));
+    if (date < '2026-10-31' && dayOfMonth % 2 === 0 && !syntheticEveningDates.has(date)) {
+      syntheticEveningDates.add(date);
       const delta = (index % 5) - 2;
       pushEntry({
         date,

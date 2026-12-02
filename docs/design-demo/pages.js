@@ -72,6 +72,7 @@ export const pages = {
 </div>
 <p class="header-disclaimer">仅供健康管理参考，<br>非医学诊断依据。</p>
 </header>
+<div class="health-guide-slot" data-health-guide-slot="home" hidden></div>
 <section class="card revised-bp">
 <div class="bp-heading">
 <span>血压状态</span>
@@ -282,6 +283,7 @@ export const pages = {
 <h2 class="title">健康功能</h2>
 <p class="header-disclaimer">检测结果仅供参考，非医学诊断依据</p>
 </header>
+<div class="health-guide-slot" data-health-guide-slot="functions" hidden></div>
 <section class="passive-heart-card" aria-labelledby="passive-heart-title">
 <div class="passive-heart-copy">
 <h3 id="passive-heart-title" class="passive-heart-title">无扰心率检测</h3>

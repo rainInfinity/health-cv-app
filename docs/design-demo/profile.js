@@ -118,8 +118,125 @@ function fieldIcon(name) {
     camera: '<path d="M4 8h3l1.5-2h7L17 8h3a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="14" r="3"/>',
     eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".8" fill="currentColor" stroke="none"/>',
+    check: '<path d="m5 12 4.5 4.5L19 7"/>',
+    clipboard: '<rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 4V3h6v1M9 11h6M9 15h4"/>',
+    alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v4.5"/><circle cx="12" cy="16" r=".8" fill="currentColor" stroke="none"/>',
   };
   return `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.account}</svg>`;
+}
+
+/** 检测前必须完善的基本体征字段定义（5 项）；病史不作为阻塞条件。 */
+export const REQUIRED_HEALTH_FIELDS = [
+  { key: 'name', label: '姓名／称呼', shortLabel: '姓名／称呼' },
+  { key: 'gender', label: '性别', shortLabel: '性别' },
+  { key: 'birthDate', label: '出生日期', shortLabel: '出生日期' },
+  { key: 'heightCm', label: '身高', shortLabel: '身高' },
+  { key: 'weightKg', label: '体重', shortLabel: '体重' },
+];
+
+/** 判断单个必填基本体征字段是否已有效填写。 */
+function isRequiredFieldFilled(profile, key) {
+  if (!profile) return false;
+  if (key === 'name') return String(profile.name ?? '').trim().length > 0;
+  if (key === 'gender') {
+    const value = Number(profile.gender);
+    return value === 1 || value === 2;
+  }
+  if (key === 'birthDate') return String(profile.birthDate ?? '').trim().length > 0;
+  if (key === 'heightCm' || key === 'weightKg') {
+    const raw = profile[key];
+    if (raw === null || raw === undefined || String(raw).trim() === '') return false;
+    const num = Number(raw);
+    return Number.isFinite(num) && num > 0;
+  }
+  return false;
+}
+
+/** 计算健康资料基本体征（5 项）完善度与缺失清单。 */
+export function getHealthProfileCompleteness(profile) {
+  const items = REQUIRED_HEALTH_FIELDS.map((field) => ({
+    ...field,
+    filled: isRequiredFieldFilled(profile, field.key),
+  }));
+  const missingItems = items.filter((item) => !item.filled);
+  const completedCount = items.length - missingItems.length;
+  return {
+    isComplete: missingItems.length === 0,
+    completedCount,
+    totalCount: items.length,
+    items,
+    missingItems,
+    missingKeys: missingItems.map((item) => item.key),
+  };
+}
+
+/** 生成首页与功能页顶部共用的健康资料未完善轻量引导条。 */
+export function renderHealthGuideBanner(profile, { source = 'home' } = {}) {
+  const status = getHealthProfileCompleteness(profile);
+  if (status.isComplete) return '';
+  const missingNames = status.missingItems.map((item) => item.shortLabel).join('、');
+  return `<button type="button" class="health-guide-banner" data-action="profile-guide-entry" data-guide-source="${escapeHtml(source)}" aria-label="完善健康资料，已完成 ${status.completedCount}/${status.totalCount}，还差${missingNames}">
+    <span class="health-guide-banner-icon" aria-hidden="true">${fieldIcon('clipboard')}</span>
+    <span class="health-guide-banner-copy">
+      <span class="health-guide-banner-head">
+        <strong>完善健康资料</strong>
+        <span class="health-guide-progress-pill">${status.completedCount}/${status.totalCount}</span>
+      </span>
+      <span class="health-guide-banner-desc">还差${escapeHtml(missingNames)}</span>
+    </span>
+    <span class="health-guide-banner-cta">去完善${icon('chevron')}</span>
+  </button>`;
+}
+
+/** 生成登录后首次健康资料完善引导弹窗正文。 */
+export function renderHealthGuideDialogBody(profile) {
+  const status = getHealthProfileCompleteness(profile);
+  const percent = Math.round((status.completedCount / status.totalCount) * 100);
+  return `<div class="health-guide-dialog">
+    <div class="health-guide-badge" aria-hidden="true">${fieldIcon('clipboard')}</div>
+    <p class="health-guide-lead">完善基本健康资料有助于提升检测参考准确性，进行检测前需先补全以下 5 项信息。</p>
+    <div class="health-guide-progress-card">
+      <div class="health-guide-progress-meta">
+        <span>基本体征完善度</span>
+        <strong>已完成 ${status.completedCount}/${status.totalCount}</strong>
+      </div>
+      <div class="health-guide-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="${status.totalCount}" aria-valuenow="${status.completedCount}">
+        <span class="health-guide-progress-fill" style="width:${percent}%"></span>
+      </div>
+      <ul class="health-guide-checklist">
+        ${status.items.map((item) => `<li class="${item.filled ? 'is-done' : 'is-missing'}">
+          <span class="health-guide-check-dot" aria-hidden="true">${item.filled ? fieldIcon('check') : ''}</span>
+          <span>${escapeHtml(item.shortLabel)}</span>
+        </li>`).join('')}
+      </ul>
+    </div>
+    <button type="button" class="cta" data-action="profile-guide-complete">立即完善</button>
+    <button type="button" class="sheet-secondary" data-action="close-sheet">暂不完善</button>
+  </div>`;
+}
+
+/** 生成检测前健康资料未完善拦截弹窗正文。 */
+export function renderMeasurementGateDialogBody(profile, { kind = 'measurement' } = {}) {
+  const status = getHealthProfileCompleteness(profile);
+  const isPassive = kind === 'passive';
+  const lead = isPassive
+    ? '开启无扰心率检测前，需先完善基本健康资料以保障检测结果准确性。'
+    : '进行检测前，需先完善基本健康资料以保障检测结果准确性。';
+  return `<div class="health-gate-dialog">
+    <div class="health-gate-badge" aria-hidden="true">${fieldIcon('alert')}</div>
+    <p class="health-gate-lead">${lead}</p>
+    <div class="health-gate-missing-box">
+      <div class="health-gate-missing-head">
+        <span>待补充必填项</span>
+        <strong>还差 ${status.missingItems.length} 项</strong>
+      </div>
+      <div class="health-gate-tags">
+        ${status.missingItems.map((item) => `<span class="health-gate-tag">${escapeHtml(item.shortLabel)}</span>`).join('')}
+      </div>
+    </div>
+    <button type="button" class="cta" data-action="profile-gate-complete">前往完善资料</button>
+    <button type="button" class="sheet-secondary" data-action="close-sheet">${isPassive ? '暂不开启' : '暂不检测'}</button>
+  </div>`;
 }
 
 /** 初始资料仅为本地示例；病史默认选中“无”（false）。 */
@@ -190,11 +307,11 @@ export const profileAccountPage = buildProfileShell({
   pageClass: 'profile-page profile-edit-page',
 });
 
-/** 编辑健康资料页骨架。 */
+/** 编辑健康资料页骨架；返回目标由入口上下文决定。 */
 export const profileHealthPage = buildProfileShell({
   title: '编辑健康资料',
-  backAction: 'personal-profile',
-  backLabel: '返回个人资料',
+  backAction: 'profile-health-back',
+  backLabel: '返回上一页',
   rootId: 'profile-health-root',
   pageClass: 'profile-page profile-edit-page',
 });
@@ -592,35 +709,109 @@ function historySegmentRow(label, key, profile) {
   </div>`;
 }
 
+/** 从表单当前草稿值读取基本体征完善度。 */
+function readFormCompleteness(form) {
+  const checkedGender = form.querySelector('input[name="gender"]:checked');
+  return getHealthProfileCompleteness({
+    name: form.querySelector('input[name="name"]')?.value ?? '',
+    gender: checkedGender ? Number(checkedGender.value) : 0,
+    birthDate: form.querySelector('input[name="birthDate"]')?.value ?? '',
+    heightCm: form.querySelector('input[name="heightCm"]')?.value ?? '',
+    weightKg: form.querySelector('input[name="weightKg"]')?.value ?? '',
+  });
+}
+
+/** 根据编辑来源计算顶部提示文案与样式态。 */
+function describeEditTip(status, flow) {
+  const mode = flow?.mode || 'profile';
+  const missingNames = status.missingItems.map((item) => item.shortLabel).join('、');
+  if (mode === 'gate') {
+    const actionLabel = flow?.target?.type === 'passive' ? '开启无扰心率检测' : '开始检测';
+    if (status.isComplete) {
+      return {
+        tone: 'ready',
+        iconName: 'check',
+        text: `5 项必填基本体征已填写完整，保存后将继续${actionLabel}。`,
+      };
+    }
+    return {
+      tone: 'warning',
+      iconName: 'alert',
+      text: `${actionLabel}前需完善必填项（${status.completedCount}/${status.totalCount}）：还差${missingNames}。`,
+    };
+  }
+  if (mode === 'guide') {
+    if (status.isComplete) {
+      return {
+        tone: 'ready',
+        iconName: 'check',
+        text: '5 项必填基本体征已填写完整，保存后即可进行健康检测。',
+      };
+    }
+    return {
+      tone: 'default',
+      iconName: 'info',
+      text: `请按真实情况完善基本体征（${status.completedCount}/${status.totalCount}），还差${missingNames}。`,
+    };
+  }
+  if (!status.isComplete) {
+    return {
+      tone: 'default',
+      iconName: 'info',
+      text: `请按真实情况填写，健康资料准确性会影响检测结果。当前还差${missingNames}（${status.completedCount}/${status.totalCount}）。`,
+    };
+  }
+  return {
+    tone: 'default',
+    iconName: 'info',
+    text: '请按真实情况填写，健康资料准确性会影响检测结果。',
+  };
+}
+
+/** 根据编辑来源确定提交按钮文案。 */
+function submitLabelForFlow(flow) {
+  if (flow?.mode === 'gate') {
+    return flow?.target?.type === 'passive' ? '保存并继续开启' : '保存并继续检测';
+  }
+  if (flow?.mode === 'guide') return '保存并完成';
+  return '保存健康资料';
+}
+
 /** 渲染健康资料编辑表单（含姓名、图标单选性别、日历出生日期、滚轮身高体重与病史）。 */
-export function profileFields(profile) {
+export function profileFields(profile, flow = null) {
   const birthText = profile.birthDate || '未填写';
   const heightText = formatMeasure(profile.heightCm, 'cm');
   const weightText = formatMeasure(profile.weightKg, 'kg');
   const historyText = profile.medicalHistory ?? '';
   const genderValue = Number(profile.gender) || 0;
+  const status = getHealthProfileCompleteness(profile);
+  const tip = describeEditTip(status, flow);
+  const requiredMark = '<span class="profile-required-mark" aria-hidden="true">*</span>';
 
   return `<form data-form="profile-health" class="profile-edit-form" novalidate>
     <input type="hidden" name="birthDate" value="${escapeHtml(profile.birthDate ?? '')}">
     <input type="hidden" name="heightCm" value="${escapeHtml(profile.heightCm ?? '')}">
     <input type="hidden" name="weightKg" value="${escapeHtml(profile.weightKg ?? '')}">
 
-    <div class="profile-accuracy-tip" role="note">
-      ${fieldIcon('info')}
-      <span>请按真实情况填写，健康资料准确性会影响检测结果。</span>
+    <div class="profile-accuracy-tip${tip.tone !== 'default' ? ` is-${tip.tone}` : ''}" role="note" data-profile-tip>
+      <span class="profile-accuracy-tip-icon" data-profile-tip-icon aria-hidden="true">${fieldIcon(tip.iconName)}</span>
+      <span data-profile-tip-text>${escapeHtml(tip.text)}</span>
     </div>
 
     <div class="profile-flat-group">
-      <h2 class="profile-flat-title" id="health-edit-basic-heading">基本体征</h2>
+      <div class="profile-flat-group-head">
+        <h2 class="profile-flat-title" id="health-edit-basic-heading">基本体征</h2>
+        <span class="profile-completeness-tag${status.isComplete ? ' is-complete' : ''}" data-profile-completeness-tag>${status.isComplete ? '已完善 5/5' : `已完成 ${status.completedCount}/${status.totalCount}`}</span>
+      </div>
       <section class="profile-flat-section" aria-labelledby="health-edit-basic-heading">
-        <label class="profile-input-row profile-name-row">
-          <span>姓名／称呼</span>
+        <label class="profile-input-row profile-name-row" data-required-field="name">
+          <span>姓名／称呼${requiredMark}</span>
           <input type="text" name="name" value="${escapeHtml(profile.name ?? '')}" maxlength="50" autocomplete="name" placeholder="请输入姓名／称呼">
         </label>
 
-        <div class="profile-gender-field" role="radiogroup" aria-labelledby="profile-gender-label">
+        <div class="profile-gender-field" role="radiogroup" aria-labelledby="profile-gender-label" data-required-field="gender">
           <div class="profile-gender-head">
-            <span id="profile-gender-label">性别</span>
+            <span id="profile-gender-label">性别${requiredMark}</span>
             <button type="button" class="profile-note-clear" data-profile-action="clear-gender"${genderValue ? '' : ' hidden'}>清除</button>
           </div>
           <div class="profile-gender-choices">
@@ -642,18 +833,18 @@ export function profileFields(profile) {
         </div>
 
         <div class="profile-list">
-          <button type="button" class="profile-row" data-profile-picker="birthDate" aria-haspopup="dialog">
-            <span class="profile-row-label">出生日期</span>
+          <button type="button" class="profile-row" data-profile-picker="birthDate" data-required-field="birthDate" aria-haspopup="dialog">
+            <span class="profile-row-label">出生日期${requiredMark}</span>
             <span class="profile-row-value${birthText === '未填写' ? ' is-empty' : ''}" data-profile-display="birthDate">${escapeHtml(birthText)}</span>
             ${icon('chevron')}
           </button>
-          <button type="button" class="profile-row" data-profile-picker="heightCm" aria-haspopup="dialog">
-            <span class="profile-row-label">身高</span>
+          <button type="button" class="profile-row" data-profile-picker="heightCm" data-required-field="heightCm" aria-haspopup="dialog">
+            <span class="profile-row-label">身高${requiredMark}</span>
             <span class="profile-row-value${heightText === '未填写' ? ' is-empty' : ''}" data-profile-display="heightCm">${escapeHtml(heightText)}</span>
             ${icon('chevron')}
           </button>
-          <button type="button" class="profile-row" data-profile-picker="weightKg" aria-haspopup="dialog">
-            <span class="profile-row-label">体重</span>
+          <button type="button" class="profile-row" data-profile-picker="weightKg" data-required-field="weightKg" aria-haspopup="dialog">
+            <span class="profile-row-label">体重${requiredMark}</span>
             <span class="profile-row-value${weightText === '未填写' ? ' is-empty' : ''}" data-profile-display="weightKg">${escapeHtml(weightText)}</span>
             ${icon('chevron')}
           </button>
@@ -682,21 +873,81 @@ export function profileFields(profile) {
     </div>
 
     <div class="profile-footer profile-edit-footer">
-      <button type="submit" class="cta profile-save">保存健康资料</button>
+      <p class="auth-error profile-health-error" id="error-profile-health" role="alert" hidden></p>
+      <button type="submit" class="cta profile-save">${escapeHtml(submitLabelForFlow(flow))}</button>
     </div>
   </form>`;
 }
 
-/** 挂载健康资料编辑页，管理性别单选、日历弹窗、身高体重滚轮与病史字数联动。 */
-export function mountProfileHealthEdit(root, { profile, openSheet, closeSheet }) {
+/** 校验健康资料表单的 5 项必填基本体征，缺失时高亮对应字段并聚焦首个缺失项。 */
+export function validateRequiredHealthForm(form) {
+  const status = readFormCompleteness(form);
+  const missingSet = new Set(status.missingKeys);
+  form.querySelectorAll('[data-required-field]').forEach((field) => {
+    field.classList.toggle('is-missing-error', missingSet.has(field.dataset.requiredField));
+  });
+  const errorEl = form.querySelector('#error-profile-health');
+  if (status.isComplete) {
+    if (errorEl) {
+      errorEl.hidden = true;
+      errorEl.textContent = '';
+    }
+    return { ok: true, status };
+  }
+  const missingNames = status.missingItems.map((item) => item.shortLabel).join('、');
+  if (errorEl) {
+    errorEl.hidden = false;
+    errorEl.textContent = `请先补全以下必填项：${missingNames}`;
+  }
+  const firstMissing = form.querySelector(`[data-required-field="${status.missingKeys[0]}"]`);
+  if (firstMissing) {
+    firstMissing.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const focusTarget = firstMissing.matches('button, input') ? firstMissing : firstMissing.querySelector('input, button');
+    focusTarget?.focus?.({ preventScroll: true });
+  }
+  return { ok: false, status };
+}
+
+/** 挂载健康资料编辑页，管理性别单选、日历弹窗、身高体重滚轮、必填进度与病史字数联动。 */
+export function mountProfileHealthEdit(root, { profile, openSheet, closeSheet, flow = null }) {
   const container = root.querySelector('#profile-health-root');
-  container.innerHTML = profileFields(profile);
+  container.innerHTML = profileFields(profile, flow);
 
   const form = container.querySelector('form[data-form="profile-health"]');
+  const nameInput = form.querySelector('input[name="name"]');
   const textarea = form.querySelector('#profile-medical-history');
   const noteCount = form.querySelector('[data-profile-note-count]');
   const clearNoteButton = form.querySelector('[data-profile-action="clear-history"]');
   const clearGenderButton = form.querySelector('[data-profile-action="clear-gender"]');
+  const tipBox = form.querySelector('[data-profile-tip]');
+  const tipIcon = form.querySelector('[data-profile-tip-icon]');
+  const tipText = form.querySelector('[data-profile-tip-text]');
+  const completenessTag = form.querySelector('[data-profile-completeness-tag]');
+  const errorEl = form.querySelector('#error-profile-health');
+
+  /** 实时刷新顶部完善度提示、进度胶囊，并清除已填项的错误态。 */
+  function syncCompletenessFeedback() {
+    const status = readFormCompleteness(form);
+    const tip = describeEditTip(status, flow);
+    if (tipBox) {
+      tipBox.classList.toggle('is-warning', tip.tone === 'warning');
+      tipBox.classList.toggle('is-ready', tip.tone === 'ready');
+    }
+    if (tipIcon) tipIcon.innerHTML = fieldIcon(tip.iconName);
+    if (tipText) tipText.textContent = tip.text;
+    if (completenessTag) {
+      completenessTag.classList.toggle('is-complete', status.isComplete);
+      completenessTag.textContent = status.isComplete ? '已完善 5/5' : `已完成 ${status.completedCount}/${status.totalCount}`;
+    }
+    status.items.forEach((item) => {
+      if (!item.filled) return;
+      form.querySelector(`[data-required-field="${item.key}"]`)?.classList.remove('is-missing-error');
+    });
+    if (status.isComplete && errorEl) {
+      errorEl.hidden = true;
+      errorEl.textContent = '';
+    }
+  }
 
   /** 同步隐藏字段与页面展示文本。 */
   function setFieldValue(key, rawValue, displayText) {
@@ -707,6 +958,7 @@ export function mountProfileHealthEdit(root, { profile, openSheet, closeSheet })
       display.textContent = displayText;
       display.classList.toggle('is-empty', displayText === '未填写');
     }
+    syncCompletenessFeedback();
   }
 
   /** 同步其他病史字数计数和清空入口显隐。 */
@@ -789,22 +1041,26 @@ export function mountProfileHealthEdit(root, { profile, openSheet, closeSheet })
     if (action === 'clear-gender') {
       form.querySelectorAll('input[name="gender"]').forEach((input) => { input.checked = false; });
       clearGenderButton.hidden = true;
+      syncCompletenessFeedback();
     }
   }
 
   function onChange(event) {
     if (event.target.matches('input[name="gender"]')) {
       clearGenderButton.hidden = false;
+      syncCompletenessFeedback();
     }
   }
 
   container.addEventListener('click', onClick);
   container.addEventListener('change', onChange);
+  nameInput.addEventListener('input', syncCompletenessFeedback);
   textarea.addEventListener('input', syncMedicalHistoryMeta);
 
   return () => {
     container.removeEventListener('click', onClick);
     container.removeEventListener('change', onChange);
+    nameInput.removeEventListener('input', syncCompletenessFeedback);
     textarea.removeEventListener('input', syncMedicalHistoryMeta);
   };
 }

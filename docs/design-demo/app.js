@@ -6,7 +6,21 @@ import { buildEntryResultOverride, entryTargetRoute, findHistoryRecordEntry, ini
 import { mountHistoryDatePicker } from './history-date-picker.js';
 import { mountSelectionSheet } from './selection-sheet.js';
 import { escapeHtml, icon, loadingIcon } from './ui.js';
-import { initialProfile, mountProfileOverview, mountProfileAccountEdit, mountProfileHealthEdit, renderAvatarGraphic, avatarTone, createProfilePatch, applyProfilePatch } from './profile.js';
+import {
+  initialProfile,
+  mountProfileOverview,
+  mountProfileAccountEdit,
+  mountProfileHealthEdit,
+  renderAvatarGraphic,
+  avatarTone,
+  createProfilePatch,
+  applyProfilePatch,
+  getHealthProfileCompleteness,
+  renderHealthGuideBanner,
+  renderHealthGuideDialogBody,
+  renderMeasurementGateDialogBody,
+  validateRequiredHealthForm,
+} from './profile.js';
 import { mountPermissionSettings, openLanguagePickerSheet, languageLabel, initialFeedbackHistory, mountFeedbackPage, mountAboutPage, mountAboutTermsPage, mountAboutPrivacyPage } from './account-pages.js';
 import { mountFaceMeasurement } from './face-measurement.js';
 import { mountContactMeasurement } from './contact-measurement.js';
@@ -53,6 +67,12 @@ let previewRetryTimer;
 let pendingPreviewRetry;
 /** 个人资料独立页持有滚轮与日历事件，离页释放。 */
 let disposeProfile;
+/** 健康资料编辑页的来源与待续接意图；离开编辑页或重置时清空。 */
+let profileHealthFlow = null;
+/** 检测前资料拦截弹窗持有的待续接目标；关闭弹窗时清空。 */
+let pendingGateContext = null;
+/** 路由切换完成后需立刻打开的弹层或后续动作（如续接无扰开启说明）。 */
+let pendingPostNavigateAction = null;
 /** 权限设置、意见反馈与关于页持有局部交互，离页释放。 */
 let disposeAccountSubpage;
 /** 关于页检查更新短暂加载计时，离页取消。 */
@@ -73,8 +93,14 @@ const state = {
   customAvatarSource: null,
   passwordUpdated: false,
   profile: initialProfile(),
+  /** 本轮登录会话是否已展示过健康资料首次完善引导；退出或重置时复位。 */
+  loginProfileGuideShown: false,
+  /** 登录成功后切至首页时自动弹出一次资料完善引导。 */
+  pendingLoginProfileGuide: false,
   /** 功能页无扰心率检测开关；仅当前标签页有效。 */
   passivePreference: false,
+  /** 权限页「后台运行（忽略电池优化）」状态；仅当前标签页有效，重置恢复未开启。 */
+  backgroundPermissionEnabled: false,
   /** 语言设置偏好；当前仅简体中文。 */
   language: 'zh-CN',
   /** 意见反馈草稿；仅当前标签页有效。 */
@@ -99,6 +125,8 @@ const state = {
 const stateViews = {
   'home-guest': { route: 'home', loggedIn: false },
   'home-logged-in': { route: 'home', loggedIn: true },
+  'home-profile-guide': { route: 'home', loggedIn: true, profileOverlay: 'guide', label: '完善引导' },
+  'functions-profile-gate': { route: 'functions', loggedIn: true, profileOverlay: 'gate', label: '检测前拦截' },
   'account-guest': { route: 'account', loggedIn: false },
   'account-logged-in': { route: 'account', loggedIn: true },
   profile: { route: 'profile', loggedIn: true },
@@ -240,22 +268,63 @@ function startPassiveAction(enabled) {
   }, 1000);
 }
 
-/** 采用原生后台活动说明；去设置不等于授权，返回仍须重新启用。 */
-function requestPassivePreference(input) {
-  const enabled = input.checked;
-  syncPassivePreference();
-  if (passiveConfirmation || pendingPassiveAction || enabled === state.passivePreference) return;
-  if (!enabled) return startPassiveAction(false);
+/** 打开无扰心率后台运行说明弹窗；精简为两按钮，确认后才进入等待并开启。 */
+function openPassiveConfirmation() {
+  if (passiveConfirmation || pendingPassiveAction) return;
   const confirmation = {};
   passiveConfirmation = confirmation;
   syncPassivePreference();
-  openSheet('确认后台运行设置', '<p>部分厂商系统会限制应用在后台运行。荣耀设备请到“设置 > 应用 > 本应用 > 耗电详情 > 启动管理”，关闭“自动管理”并打开“允许后台活动”；无需开放“允许自启动”或“允许关联启动”。此项是厂商设置，不是 Android 运行时权限，应用无法自动检查或授予。打开设置并完成操作后，请返回应用再次点击启用，并选择“已设置／不适用，继续”；此设备没有该设置时可直接继续。</p><button type="button" class="cta" data-action="passive-enable-confirm">已设置／不适用，继续</button><button type="button" class="sheet-secondary" data-action="passive-open-settings">打开应用设置</button><button type="button" class="sheet-secondary" data-action="close-sheet">取消</button>', {
+  const lead = state.backgroundPermissionEnabled
+    ? '已忽略系统电池优化。'
+    : '继续开启时将申请忽略电池优化，以减少后台中断。';
+  const brandHint = '如需更稳定运行，另可在应用设置的「电池」或「启动管理」中允许后台活动。';
+  openSheet('确认后台运行设置', `<p>${lead}</p><p>${brandHint}</p><button type="button" class="cta" data-action="passive-enable-confirm">继续开启</button><button type="button" class="sheet-secondary" data-action="passive-open-settings">打开应用设置</button>`, {
     onClose: () => {
       if (passiveConfirmation !== confirmation) return;
       passiveConfirmation = undefined;
       syncPassivePreference();
     },
   });
+}
+
+/** 获取用于引导或拦截弹窗展示的资料：普通模式取真实资料，侧栏预览态在资料已满时回退未完善样例。 */
+function profileForOverlay(isPreview = false) {
+  if (isPreview && getHealthProfileCompleteness(state.profile).isComplete) return initialProfile();
+  return state.profile;
+}
+
+/** 打开登录后首次健康资料完善引导弹窗。 */
+function openHealthProfileGuideDialog({ isPreview = false } = {}) {
+  const sample = profileForOverlay(isPreview);
+  openSheet('完善健康资料', renderHealthGuideDialogBody(sample));
+}
+
+/** 打开检测前健康资料未完善拦截弹窗，并暂存待续接目标。 */
+function openHealthProfileGateDialog(context, { isPreview = false } = {}) {
+  const sample = profileForOverlay(isPreview);
+  const kind = context?.target?.type === 'passive' ? 'passive' : 'measurement';
+  pendingGateContext = context;
+  openSheet('请先完善健康资料', renderMeasurementGateDialogBody(sample, { kind }), {
+    onClose: () => {
+      if (pendingGateContext === context) pendingGateContext = null;
+    },
+  });
+}
+
+/** 采用原生后台活动说明；开启前须先通过健康资料完善检查。 */
+function requestPassivePreference(input) {
+  const enabled = input.checked;
+  syncPassivePreference();
+  if (passiveConfirmation || pendingPassiveAction || enabled === state.passivePreference) return;
+  if (!enabled) return startPassiveAction(false);
+  if (!getHealthProfileCompleteness(state.profile).isComplete) {
+    openHealthProfileGateDialog({
+      returnRoute: 'functions',
+      target: { type: 'passive' },
+    });
+    return;
+  }
+  openPassiveConfirmation();
 }
 
 /** 在手机区域内打开弹层，禁用背景页面并保留焦点返回位置。 */
@@ -355,10 +424,11 @@ function render() {
   const preview = Object.hasOwn(stateViews, requested) ? stateViews[requested] : null;
   activePreview = preview;
   if (typeof preview?.loggedIn === 'boolean') state.user = preview.loggedIn ? state.user || state.profile.name || '小安' : '';
-  if ((requested.startsWith('measure-') || requested.endsWith('-measurement')) && activeRoute && !activeRoute.startsWith('measure-') && !activeRoute.endsWith('-measurement') && activeRoute !== 'fingertip-results' && activeRoute !== 'blood-pressure-results') {
+  if ((requested.startsWith('measure-') || requested.endsWith('-measurement')) && activeRoute && !activeRoute.startsWith('measure-') && !activeRoute.endsWith('-measurement') && activeRoute !== 'fingertip-results' && activeRoute !== 'blood-pressure-results' && activeRoute !== 'profile-health') {
     measurementReturnRoute = activeRoute;
   }
   activeRoute = preview?.route || (Object.hasOwn(pages, requested) ? requested : 'home');
+  if (activeRoute !== 'profile-health') profileHealthFlow = null;
   if (preview || historyResultContext?.route !== activeRoute) historyResultContext = null;
   if (activeRoute === 'fingertip-results') state.fingertipCompleted = true;
   else if (activeRoute !== 'fingertip-measurement') state.fingertipCompleted = false;
@@ -411,8 +481,20 @@ function render() {
     openSheet,
     closeSheet,
   });
-  if (activeRoute === 'profile-health') disposeProfile = mountProfileHealthEdit(app, { profile: state.profile, openSheet, closeSheet });
-  if (activeRoute === 'permission-settings') disposeAccountSubpage = mountPermissionSettings(app, { openSheet });
+  if (activeRoute === 'profile-health') {
+    const backButton = app.querySelector('.profile-topbar .guide-back');
+    if (backButton) {
+      const returnRoute = profileHealthFlow?.returnRoute || 'profile';
+      backButton.setAttribute('aria-label', `返回${routes[returnRoute] || '上一页'}`);
+    }
+    disposeProfile = mountProfileHealthEdit(app, { profile: state.profile, openSheet, closeSheet, flow: profileHealthFlow });
+  }
+  if (activeRoute === 'permission-settings') {
+    disposeAccountSubpage = mountPermissionSettings(app, {
+      openSheet,
+      getBackgroundEnabled: () => state.backgroundPermissionEnabled,
+    });
+  }
   if (activeRoute === 'feedback') disposeAccountSubpage = mountFeedbackPage(app, {
     draft: state.feedbackDraft,
     history: state.feedbackHistory,
@@ -477,12 +559,48 @@ function render() {
   } else pendingPreviewRetry = null;
   if (preview?.feedback) toast(preview.feedback.message, preview.feedback.tone, { showLabel: false });
   if (preview?.updateState) disposeUpdatePreview = mountUpdatePreview(preview.updateState, { openSheet, closeSheet, navigate, toast });
+  if (preview?.profileOverlay === 'guide') {
+    openHealthProfileGuideDialog({ isPreview: true });
+  } else if (preview?.profileOverlay === 'gate') {
+    openHealthProfileGateDialog({
+      returnRoute: 'functions',
+      target: { type: 'measurement', kind: 'chest', targetLabel: '血压估计', measurementReturn: 'functions' },
+    }, { isPreview: true });
+  } else if (activeRoute === 'home' && state.user && state.pendingLoginProfileGuide) {
+    state.pendingLoginProfileGuide = false;
+    if (!state.loginProfileGuideShown && !getHealthProfileCompleteness(state.profile).isComplete) {
+      state.loginProfileGuideShown = true;
+      openHealthProfileGuideDialog();
+    }
+  }
+  if (pendingPostNavigateAction) {
+    const run = pendingPostNavigateAction;
+    pendingPostNavigateAction = null;
+    run();
+  }
+}
+
+/** 渲染首页或功能页顶部的健康资料未完善轻量引导条。 */
+function mountHealthGuideBanner(source, { visible, isPreview = false } = {}) {
+  const slot = app.querySelector(`[data-health-guide-slot="${source}"]`);
+  if (!slot) return;
+  if (!visible) {
+    slot.innerHTML = '';
+    slot.hidden = true;
+    return;
+  }
+  const html = renderHealthGuideBanner(profileForOverlay(isPreview), { source });
+  slot.innerHTML = html;
+  slot.hidden = !html;
 }
 
 /** 主页按共享登录状态展示读数或空态；未登录入口统一指向登录页。 */
 function bindHome() {
   const loggedIn = Boolean(state.user);
   app.querySelector('.home').classList.toggle('home-guest', !loggedIn);
+  const dataState = activePreview?.dataState ?? 'success';
+  const showBanner = loggedIn && !['loading', 'refreshing'].includes(dataState);
+  mountHealthGuideBanner('home', { visible: showBanner, isPreview: Boolean(activePreview?.profileOverlay) });
   const detail = asButton(app.querySelector('.bp-detail'), loggedIn ? 'home-history' : 'login-route', 0);
   detail.setAttribute('aria-label', '查看血压日记录');
   const primary = asButton(app.querySelector('.revised-bp .cta'), loggedIn ? 'measurement' : 'login-route', 0);
@@ -511,8 +629,9 @@ function bindHome() {
   });
 }
 
-/** 恢复无扰心率检测开关及首页同源图标；不启动真实被动测量。 */
+/** 恢复无扰心率检测开关及首页同源图标；未完善健康资料时在顶部展示轻量引导条。 */
 function bindFunctions() {
+  mountHealthGuideBanner('functions', { visible: true, isPreview: Boolean(activePreview?.profileOverlay) });
   mountPassiveIcons(app);
   syncPassivePreference();
 }
@@ -755,13 +874,52 @@ function measurement(index) {
   openSheet(metric.title, `<p>${metric.description}</p><ol>${instructions.map((text) => `<li>${text}</li>`).join('')}</ol><p class="scope-note">演示模式，不会执行真实测量或上传。</p><button type="button" class="cta" data-action="history-route" data-metric="${index}">查看示例记录 ${icon('arrow')}</button><button type="button" class="sheet-secondary" data-action="close-sheet">返回</button>`);
 }
 
-/** 三种方式共用独立说明页；首页原有调用不附加指标目标。 */
-function cameraMeasurement(kind, target = '') {
+/** 三种方式共用独立说明页；进入检测前强制检查健康资料是否完善。 */
+function cameraMeasurement(kind, target = '', { bypassProfileGate = false } = {}) {
+  if (!bypassProfileGate && !getHealthProfileCompleteness(state.profile).isComplete) {
+    const returnRoute = activeRoute === 'trends' ? 'trends' : activeRoute === 'home' ? 'home' : 'functions';
+    openHealthProfileGateDialog({
+      returnRoute,
+      target: {
+        type: 'measurement',
+        kind,
+        targetLabel: target,
+        measurementReturn: returnRoute,
+      },
+    });
+    return;
+  }
   if (state.skippedMeasurementGuides.has(kind)) return promptMeasurement(kind);
   const route = `measure-${kind}`;
   const method = kind === 'face' ? '面部检测' : kind === 'chest' ? '联合检测' : '指尖检测';
   measurementTarget = target ? { route, label: `${method} · ${target}` } : null;
   navigate(route);
+}
+
+/** 资料完善后按原拦截意图自动续接主动检测或无扰心率开启说明。 */
+function resumePendingGateTarget(flow) {
+  const target = flow?.target;
+  const returnRoute = flow?.returnRoute || 'functions';
+  if (!target) {
+    navigate(returnRoute);
+    toast('健康资料已完善', 'success', { showLabel: false });
+    return;
+  }
+  if (target.type === 'passive') {
+    pendingPostNavigateAction = () => openPassiveConfirmation();
+    navigate('functions');
+    return;
+  }
+  if (target.type === 'measurement') {
+    measurementReturnRoute = target.measurementReturn || returnRoute;
+    if (state.skippedMeasurementGuides.has(target.kind)) {
+      pendingPostNavigateAction = () => promptMeasurement(target.kind);
+      navigate(returnRoute);
+      return;
+    }
+    cameraMeasurement(target.kind, target.targetLabel || '', { bypassProfileGate: true });
+    toast('健康资料已完善，可开始检测', 'success', { showLabel: false });
+  }
 }
 
 /** 检测部位入口直接进入对应准备页，指尖不预先指定指标。 */
@@ -925,7 +1083,33 @@ function onClick(event) {
   if (action === 'onboarding-route') return navigate('onboarding');
   if (action === 'personal-profile') return navigate('profile');
   if (action === 'profile-account-route') return navigate('profile-account');
-  if (action === 'profile-health-route') return navigate('profile-health');
+  if (action === 'profile-health-route') {
+    profileHealthFlow = { mode: 'profile', returnRoute: 'profile' };
+    return navigate('profile-health');
+  }
+  if (action === 'profile-guide-entry') {
+    const source = control.dataset.guideSource || activeRoute || 'home';
+    profileHealthFlow = { mode: 'guide', returnRoute: source };
+    return navigate('profile-health');
+  }
+  if (action === 'profile-guide-complete') {
+    profileHealthFlow = { mode: 'guide', returnRoute: activeRoute || 'home' };
+    return navigate('profile-health');
+  }
+  if (action === 'profile-gate-complete') {
+    const context = pendingGateContext || {
+      returnRoute: activeRoute || 'functions',
+      target: { type: 'measurement', kind: 'chest', targetLabel: '血压估计', measurementReturn: activeRoute || 'functions' },
+    };
+    pendingGateContext = null;
+    profileHealthFlow = { mode: 'gate', returnRoute: context.returnRoute, target: context.target };
+    return navigate('profile-health');
+  }
+  if (action === 'profile-health-back') {
+    const returnRoute = profileHealthFlow?.returnRoute || 'profile';
+    profileHealthFlow = null;
+    return navigate(returnRoute);
+  }
   if (action === 'permission-settings-route') return navigate('permission-settings');
   if (action === 'pick-language') return openLanguagePickerSheet({
     currentLanguage: state.language,
@@ -942,6 +1126,12 @@ function onClick(event) {
   if (action === 'about-route') return navigate('about');
   if (action === 'about-terms-route') return navigate('about-terms');
   if (action === 'about-privacy-route') return navigate('about-privacy');
+  if (action === 'enable-background-permission') {
+    state.backgroundPermissionEnabled = true;
+    closeSheet();
+    app.dispatchEvent(new CustomEvent('permission-settings-sync'));
+    return toast('已开启忽略电池优化', 'success', { showLabel: false });
+  }
   if (action === 'open-system-settings-notice') {
     closeSheet();
     return toast('请在系统应用设置中调整该权限', 'information', { showLabel: false });
@@ -949,13 +1139,24 @@ function onClick(event) {
   if (action === 'account-session') return accountSession();
   if (action === 'settings') return settings();
   if (action === 'logout-demo') return startAuthAction(control, '退出中…', '正在退出登录…', () => {
-    state.user = ''; navigate('account'); toast('已退出演示账户', 'success');
+    state.user = '';
+    state.loginProfileGuideShown = false;
+    state.pendingLoginProfileGuide = false;
+    profileHealthFlow = null;
+    pendingGateContext = null;
+    navigate('account'); toast('已退出演示账户', 'success');
   });
   if (action === 'reset-demo') return openSheet('重置演示', '<p>清除当前标签页中的演示账户、资料、偏好和筛选条件。不会影响真实 App 或本地采集文件。</p><button type="button" class="cta" data-action="confirm-reset">确认重置</button>');
   if (action === 'confirm-reset') {
     cancelPassiveAction();
     state.user = ''; state.pendingUsername = ''; state.avatar = 'default'; state.customAvatar = null; state.customAvatarSource = null; state.passwordUpdated = false; state.profile = initialProfile();
+    state.loginProfileGuideShown = false;
+    state.pendingLoginProfileGuide = false;
+    profileHealthFlow = null;
+    pendingGateContext = null;
+    pendingPostNavigateAction = null;
     state.passivePreference = false;
+    state.backgroundPermissionEnabled = false;
     state.language = 'zh-CN'; state.feedbackDraft = { category: 'suggestion', contact: '', content: '' }; state.feedbackHistory = initialFeedbackHistory();
     state.skippedMeasurementGuides.clear();
     state.skippedChestPlacementGuide = false;
@@ -995,7 +1196,11 @@ function submitAuth(form, mode) {
       form.reset(); navigate('login'); toast('演示注册完成，请登录；未创建真实账号', 'success');
     } else {
       state.user = name; state.pendingUsername = name;
-      form.reset(); navigate('account'); toast('已进入演示账户，非真实登录', 'success');
+      form.reset();
+      const needsGuide = !state.loginProfileGuideShown && !getHealthProfileCompleteness(state.profile).isComplete;
+      state.pendingLoginProfileGuide = needsGuide;
+      navigate('home');
+      if (!needsGuide) toast('已登录演示账户', 'success', { showLabel: false });
     }
   });
 }
@@ -1107,11 +1312,27 @@ function onSubmit(event) {
   if (form.dataset.form === 'profile-account-password') return submitProfilePassword(form);
   if (form.dataset.form === 'profile-health') {
     if (!form.reportValidity()) return;
+    const flow = profileHealthFlow;
+    if (flow?.mode === 'gate' || flow?.mode === 'guide') {
+      const check = validateRequiredHealthForm(form);
+      if (!check.ok) return;
+    }
     const data = new FormData(form);
     if (!data.has('gender')) data.set('gender', '0');
     state.profile = applyProfilePatch(state.profile, createProfilePatch(data, state.profile));
+    profileHealthFlow = null;
+    const completeness = getHealthProfileCompleteness(state.profile);
+    if (flow?.mode === 'gate') {
+      resumePendingGateTarget(flow);
+      return;
+    }
+    if (flow?.mode === 'guide') {
+      navigate(flow.returnRoute || 'home');
+      toast('健康资料已完善', 'success', { showLabel: false });
+      return;
+    }
     navigate('profile');
-    toast('健康资料已保存', 'success');
+    toast(completeness.isComplete ? '健康资料已保存' : '健康资料已保存，补全基本体征后可检测', 'success', { showLabel: false });
   }
 }
 
@@ -1140,10 +1361,10 @@ function measurementPreviewNode({ route, label, measurement }) {
 /** 主页面的成功入口保留在原层级，状态预览与原有账户、功能分支分开组合。 */
 function pageNavigationNode(route) {
   if (route === 'update') return updateNavigationNode();
-  if (route === 'home') return `<li><a href="#home-logged-in">${routes.home}</a>${statePreviewChildren(route, '<li><a href="#home-guest" aria-label="健康，未登录">未登录</a></li>')}</li>`;
+  if (route === 'home') return `<li><a href="#home-logged-in">${routes.home}</a>${statePreviewChildren(route, '<li><a href="#home-guest" aria-label="健康，未登录">未登录</a></li><li><a href="#home-profile-guide" aria-label="健康，完善引导">完善引导</a></li>')}</li>`;
   if (route === 'trends') return `<li><a href="#trends">${routes.trends}</a>${statePreviewChildren(route)}</li>`;
-  if (route === 'functions') return `<li><a href="#functions">${routes.functions}</a><ul class="demo-function-views">${functionPreviewRoutes.map(measurementPreviewNode).join('')}</ul></li>`;
-  if (route === 'account') return `<li><a href="#account">${routes.account}</a><ul class="demo-derived-views"><li><a href="#account-guest" aria-label="我的，未登录">未登录</a></li><li><a href="#account-logged-in" aria-label="我的，已登录">已登录</a><ul class="demo-derived-views"><li><a href="#profile" aria-label="我的，已登录，个人资料">个人资料</a><ul class="demo-derived-views"><li><a href="#profile-account" aria-label="个人资料，编辑账号资料">账号资料</a></li><li><a href="#profile-health" aria-label="个人资料，编辑健康资料">健康资料</a></li></ul></li></ul></li><li><a href="#history-records" aria-label="我的，历史记录">历史记录</a></li><li><a href="#permission-settings" aria-label="我的，权限设置">权限设置</a></li><li><a href="#feedback" aria-label="我的，意见反馈">意见反馈</a></li><li><a href="#about" aria-label="我的，关于">关于</a><ul class="demo-derived-views"><li><a href="#about-terms" aria-label="关于，用户守则">用户守则</a></li><li><a href="#about-privacy" aria-label="关于，隐私协议">隐私协议</a></li></ul></li></ul></li>`;
+  if (route === 'functions') return `<li><a href="#functions">${routes.functions}</a><ul class="demo-function-views">${functionPreviewRoutes.map(measurementPreviewNode).join('')}<li><a href="#functions-profile-gate" aria-label="功能，检测前拦截">检测前拦截</a></li></ul></li>`;
+  if (route === 'account') return `<li><a href="#account">${routes.account}</a><ul class="demo-derived-views"><li><a href="#account-guest" aria-label="我的，未登录">未登录</a></li><li><a href="#account-logged-in" aria-label="我的，已登录">已登录</a><ul class="demo-derived-views"><li><a href="#profile" aria-label="我的，已登录，个人资料">个人资料</a><ul class="demo-derived-views"><li><a href="#profile-account" aria-label="个人资料，编辑账号资料">账号资料</a></li><li><a href="#profile-health" aria-label="个人资料，编辑健康资料">健康资料</a></li></ul></li></ul></li><li><a href="#history-records" aria-label="我的，历史记录">历史记录</a></li><li><a href="#permission-settings" aria-label="我的，权限设置">权限设置</a></li><li><a href="#feedback" aria-label="我的，意见反馈">意见反馈</a></li><li><a href="#about" aria-label="我的，关于">关于</a><ul class="demo-derived-views"><li><a href="#about-terms" aria-label="关于，用户协议">用户协议</a></li><li><a href="#about-privacy" aria-label="关于，隐私政策">隐私政策</a></li></ul></li></ul></li>`;
   return `<li><a href="#${route}">${routes[route]}</a></li>`;
 }
 document.querySelector('.demo-routes').innerHTML = `<div class="demo-nav-root">页面</div><div class="demo-nav-branches">${navigationGroups.map((group, index) =>

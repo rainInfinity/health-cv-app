@@ -1,7 +1,7 @@
 /** 验证资料局部更新的缺席、清空和三态病史语义，不依赖浏览器状态。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initialProfile, createProfilePatch, applyProfilePatch } from './profile.js';
+import { initialProfile, createProfilePatch, applyProfilePatch, getHealthProfileCompleteness } from './profile.js';
 
 /** 生成与浏览器提交相同的字段集合。 */
 function form(values) {
@@ -63,4 +63,35 @@ test('数字格式变化不覆盖已有值，真正的数值修改仍提交', ()
   const updated = applyProfilePatch(original, patch);
   assert.equal(updated.heightCm, '172.50');
   assert.equal(updated.weightKg, '66.25');
+});
+
+test('健康资料完善度按 5 项基本体征判定，病史不阻塞检测', () => {
+  const initial = getHealthProfileCompleteness(initialProfile());
+  assert.equal(initial.isComplete, false);
+  assert.equal(initial.completedCount, 1);
+  assert.equal(initial.totalCount, 5);
+  assert.deepEqual(initial.missingKeys, ['gender', 'birthDate', 'heightCm', 'weightKg']);
+
+  const complete = getHealthProfileCompleteness({
+    name: '小安',
+    gender: 2,
+    birthDate: '1994-06-18',
+    heightCm: '165.0',
+    weightKg: '52.5',
+    medicalHistory: null,
+    historyJson: {},
+  });
+  assert.equal(complete.isComplete, true);
+  assert.equal(complete.completedCount, 5);
+  assert.deepEqual(complete.missingKeys, []);
+
+  const blankName = getHealthProfileCompleteness({
+    name: '   ',
+    gender: 1,
+    birthDate: '1990-01-01',
+    heightCm: '175',
+    weightKg: '70',
+  });
+  assert.equal(blankName.isComplete, false);
+  assert.deepEqual(blankName.missingKeys, ['name']);
 });

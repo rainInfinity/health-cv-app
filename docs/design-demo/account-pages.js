@@ -1,4 +1,4 @@
-/** 「我的」二级子页与设置交互：权限设置、语言选择滚轮、意见反馈、关于及用户守则／隐私协议阅读页。 */
+/** 「我的」二级子页与设置交互：权限设置、语言选择滚轮、意见反馈、关于及用户协议／隐私政策阅读页。 */
 import { escapeHtml, icon, loadingIcon } from './ui.js';
 import { mountWheelPicker } from './wheel-picker.js';
 
@@ -137,6 +137,7 @@ export const PERMISSION_ITEMS = [
 
 const PERMISSION_STATUS_META = {
   granted: { label: '已授权', className: 'is-granted' },
+  enabled: { label: '已开启', className: 'is-granted' },
   undetermined: { label: '未授权', className: 'is-undetermined' },
   off: { label: '未开启', className: 'is-undetermined' },
   denied: { label: '已拒绝', className: 'is-denied' },
@@ -211,14 +212,14 @@ export const aboutPage = buildAccountSubpageShell({
 });
 
 export const aboutTermsPage = buildAccountSubpageShell({
-  title: '用户守则',
+  title: '用户协议',
   backAction: 'about-route',
   backLabel: '返回关于',
   rootId: 'about-terms-root',
 });
 
 export const aboutPrivacyPage = buildAccountSubpageShell({
-  title: '隐私协议',
+  title: '隐私政策',
   backAction: 'about-route',
   backLabel: '返回关于',
   rootId: 'about-privacy-root',
@@ -257,17 +258,25 @@ export function openLanguagePickerSheet({ currentLanguage = 'zh-CN', onLanguageC
   });
 }
 
-/** 挂载「权限设置」页：展示四项应用权限状态与系统设置提示。 */
-export function mountPermissionSettings(root, { openSheet }) {
+/** 挂载「权限设置」页：展示四项应用权限状态，并为未开启的后台运行提供直达开启与系统设置入口。 */
+export function mountPermissionSettings(root, { openSheet, getBackgroundEnabled }) {
   const container = root.querySelector('#permission-settings-root');
 
-  container.innerHTML = `<div class="account-subpage">
+  /** 根据当前后台运行白名单状态解析单项状态键。 */
+  function resolveItemStatus(item) {
+    if (item.key === 'background') return getBackgroundEnabled?.() ? 'enabled' : 'off';
+    return item.status;
+  }
+
+  /** 渲染四项权限列表。 */
+  function render() {
+    container.innerHTML = `<div class="account-subpage">
     <div class="profile-flat-group">
       <h2 class="profile-flat-title" id="settings-permissions-heading">权限管理</h2>
       <section class="profile-flat-section settings-list-section" aria-labelledby="settings-permissions-heading">
         ${PERMISSION_ITEMS.map((item) => {
-    const statusMeta = PERMISSION_STATUS_META[item.status] || PERMISSION_STATUS_META.undetermined;
-    return `<button type="button" class="settings-action-row is-permission" data-permission-key="${item.key}" aria-haspopup="dialog">
+      const statusMeta = PERMISSION_STATUS_META[resolveItemStatus(item)] || PERMISSION_STATUS_META.undetermined;
+      return `<button type="button" class="settings-action-row is-permission" data-permission-key="${item.key}" aria-haspopup="dialog">
           <span class="profile-item-icon is-${item.tone}" aria-hidden="true">${subpageIcon(item.icon)}</span>
           <span class="settings-row-copy">
             <span class="settings-row-title">${escapeHtml(item.label)}</span>
@@ -276,17 +285,31 @@ export function mountPermissionSettings(root, { openSheet }) {
           <span class="permission-status-badge ${statusMeta.className}">${escapeHtml(statusMeta.label)}</span>
           ${icon('chevron')}
         </button>`;
-  }).join('')}
+    }).join('')}
       </section>
     </div>
     <p class="settings-footnote">如需变更系统权限，请前往系统应用设置中调整。</p>
   </div>`;
+  }
 
-  /** 查看单项权限状态详情并提供跳转系统设置入口。 */
+  /** 查看单项权限状态详情，后台运行未开启时提供「立即开启」与「前往系统设置」两按钮。 */
   function openPermissionDetail(key) {
     const item = PERMISSION_ITEMS.find((entry) => entry.key === key);
     if (!item) return;
-    const statusMeta = PERMISSION_STATUS_META[item.status] || PERMISSION_STATUS_META.undetermined;
+    const statusKey = resolveItemStatus(item);
+    const statusMeta = PERMISSION_STATUS_META[statusKey] || PERMISSION_STATUS_META.undetermined;
+    if (key === 'background') {
+      const hint = '当前状态反映系统「忽略电池优化」设置，用于减少无扰心率检测后台中断；部分手机另需在应用设置中手动开启厂商后台活动开关。';
+      const actions = statusKey === 'off'
+        ? '<button type="button" class="cta" data-action="enable-background-permission">立即开启</button><button type="button" class="sheet-secondary" data-action="open-system-settings-notice">前往系统设置</button>'
+        : '<button type="button" class="cta" data-action="open-system-settings-notice">前往系统设置</button><button type="button" class="sheet-secondary" data-action="close-sheet">关闭</button>';
+      openSheet(`${item.label}权限`, `
+      <p>当前状态：<strong>${escapeHtml(statusMeta.label)}</strong></p>
+      <p>${escapeHtml(hint)}</p>
+      ${actions}
+    `);
+      return;
+    }
     openSheet(`${item.label}权限`, `
       <p>当前状态：<strong>${escapeHtml(statusMeta.label)}</strong></p>
       <p>${escapeHtml(item.desc)}。可在系统应用设置中随时开启或撤回授权。</p>
@@ -302,9 +325,16 @@ export function mountPermissionSettings(root, { openSheet }) {
     }
   }
 
+  function onSync() {
+    render();
+  }
+
+  render();
   container.addEventListener('click', onClick);
+  root.addEventListener('permission-settings-sync', onSync);
   return () => {
     container.removeEventListener('click', onClick);
+    root.removeEventListener('permission-settings-sync', onSync);
   };
 }
 
@@ -604,7 +634,7 @@ export function mountFeedbackPage(root, { draft, history, onDraftChange, onSubmi
   };
 }
 
-/** 挂载「关于」页：品牌头、客户端版本、检查更新、官方邮箱、用户守则与隐私协议。 */
+/** 挂载「关于」页：品牌头、客户端版本、检查更新、官方邮箱、用户协议与隐私政策。 */
 export function mountAboutPage(root, { onCheckUpdate, toast }) {
   const container = root.querySelector('#about-root');
 
@@ -651,14 +681,14 @@ export function mountAboutPage(root, { onCheckUpdate, toast }) {
         <button type="button" class="settings-action-row" data-action="about-terms-route">
           <span class="profile-item-icon is-teal" aria-hidden="true">${subpageIcon('doc')}</span>
           <span class="settings-row-copy">
-            <span class="settings-row-title">用户守则</span>
+            <span class="settings-row-title">用户协议</span>
           </span>
           ${icon('chevron')}
         </button>
         <button type="button" class="settings-action-row" data-action="about-privacy-route">
           <span class="profile-item-icon is-neutral" aria-hidden="true">${subpageIcon('shield')}</span>
           <span class="settings-row-copy">
-            <span class="settings-row-title">隐私协议</span>
+            <span class="settings-row-title">隐私政策</span>
           </span>
           ${icon('chevron')}
         </button>
@@ -724,11 +754,11 @@ function renderLegalDocument(container, { badge, title, updatedAt, notice, secti
   </article>`;
 }
 
-/** 挂载「用户守则」阅读页（参考旧项目 terms.html 条款）。 */
+/** 挂载「用户协议」阅读页（参考旧项目 terms.html 条款）。 */
 export function mountAboutTermsPage(root) {
   renderLegalDocument(root.querySelector('#about-terms-root'), {
     badge: '服务条款',
-    title: '心沐用户守则',
+    title: '心沐用户协议',
     updatedAt: '2026年04月16日',
     notice: '使用心沐服务即代表您已阅读并同意以下条款。本应用健康分析结果仅供参考，不构成医学诊断或治疗建议。',
     sections: [
@@ -756,7 +786,7 @@ export function mountAboutTermsPage(root) {
         items: [
           {
             label: '合规承诺',
-            body: '我们将严格遵守《隐私协议》规定，在必要范围内合法收集、存储和保护您的个人信息。',
+            body: '我们将严格遵守《隐私政策》规定，在必要范围内合法收集、存储和保护您的个人信息。',
           },
           {
             label: '权限授权',
@@ -792,7 +822,7 @@ export function mountAboutTermsPage(root) {
           },
           {
             label: '法律适用',
-            body: '本守则的订立、执行与争议解决适用中华人民共和国法律。',
+            body: '本协议的订立、执行与争议解决适用中华人民共和国法律。',
           },
         ],
       },
@@ -800,13 +830,13 @@ export function mountAboutTermsPage(root) {
   });
 }
 
-/** 挂载「隐私协议」阅读页（参考旧项目 privacy.html 条款）。 */
+/** 挂载「隐私政策」阅读页（参考旧项目 privacy.html 条款）。 */
 export function mountAboutPrivacyPage(root) {
   renderLegalDocument(root.querySelector('#about-privacy-root'), {
     badge: '隐私保护',
-    title: '心沐隐私协议',
+    title: '心沐隐私政策',
     updatedAt: '2026年04月16日',
-    notice: '心沐深知个人信息对您的重要性。本协议说明我们在提供健康检测与管理服务过程中，如何收集、使用、存储及保护您的个人信息。',
+    notice: '心沐深知个人信息对您的重要性。本政策说明我们在提供健康检测与管理服务过程中，如何收集、使用、存储及保护您的个人信息。',
     sections: [
       {
         num: '一',
@@ -873,7 +903,7 @@ export function mountAboutPrivacyPage(root) {
         title: '未成年人保护',
         items: [
           {
-            body: '本应用主要面向成人日常健康管理使用。如您为未成年人，请在监护人陪同下阅读本协议并在征得同意后使用。',
+            body: '本应用主要面向成人日常健康管理使用。如您为未成年人，请在监护人陪同下阅读本政策并在征得同意后使用。',
           },
         ],
       },
