@@ -8,11 +8,19 @@ import { useTheme } from 'styled-components/native'
 
 import { ActionButton } from '@/shared/components/ActionButton'
 import { AppText } from '@/shared/components/AppText'
-import { DialogActions, DialogMessageScroll, DialogSurface, Overlay } from '@/shared/components/FeedbackDialog/styles'
+import {
+  DialogActions,
+  DialogHeader,
+  DialogMessage,
+  DialogMessageScroll,
+  DialogSurface,
+  DialogTitle,
+  Overlay,
+} from '@/shared/components/FeedbackDialog/styles'
 import { FingertipRearCameraArtwork } from '../FingertipRearCameraArtwork'
 import { fingertipMessages } from '../../FingertipMeasurement/fingertipMessages'
 
-import { Caption, Example, Examples, GuideContent, GuideTitle } from './styles'
+import { Caption, Example, Examples, GuideContent } from './styles'
 
 interface FingertipPlacementGuideProps {
   /** 宿主控制本轮指导是否展示。 */
@@ -53,7 +61,7 @@ export function FingertipPlacementGuide({ visible, onConfirm, reducedMotion }: F
   const messages = useStore(fingertipMessages)
   const theme = useTheme()
   const insets = useSafeAreaInsets()
-  const { height } = useWindowDimensions()
+  const { height, fontScale } = useWindowDimensions()
   const [foreground, setForeground] = useState(AppState.currentState === 'active')
   const placeY = useRef(new Animated.Value(0)).current
   const placeFeedback = useRef(new Animated.Value(0.35)).current
@@ -106,10 +114,12 @@ export function FingertipPlacementGuide({ visible, onConfirm, reducedMotion }: F
     <Modal transparent visible={visible} animationType={reducedMotion ? 'none' : 'fade'} statusBarTranslucent onRequestClose={() => undefined}>
       <Overlay style={{ paddingTop: insets.top + theme.spacing.xl, paddingBottom: insets.bottom + theme.spacing.xl }}>
         <DialogSurface accessibilityViewIsModal style={[theme.surfaceElevation.overlay, { maxHeight: availableHeight }]}>
-          <GuideTitle variant="section" accessibilityRole="header">{messages.placementGuideTitle}</GuideTitle>
+          <DialogHeader>
+            <DialogTitle $fontScale={fontScale} accessibilityRole="header">{messages.placementGuideTitle}</DialogTitle>
+          </DialogHeader>
           <DialogMessageScroll showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <GuideContent>
-              <AppText tone="secondary">{messages.placementGuideMessage}</AppText>
+              <DialogMessage tone="secondary" $fontScale={fontScale}>{messages.placementGuideMessage}</DialogMessage>
               <Examples>
                 <Example>
                   <FingertipRearCameraArtwork height={artworkHeight} handY={placeY} sourceOpacity={placeFeedback} />

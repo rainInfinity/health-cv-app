@@ -1,4 +1,4 @@
-/** 渲染去卡片化平铺布局的协议与条款阅读视图，供用户守则与隐私协议页面共用。 */
+/** 渲染去卡片化平铺布局的协议与条款阅读视图，供用户协议与隐私政策页面共用。 */
 
 import { ScrollView } from 'react-native'
 import { useStore } from '@nanostores/react'

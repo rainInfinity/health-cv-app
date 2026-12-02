@@ -48,7 +48,7 @@ export function HistoryMetricHeader({
         onPress={() => previousMetric && onSelectMetric(previousMetric)}
       >
         {previousMetric && (
-          <AppText variant="caption" tone="secondary" numberOfLines={1}>
+          <AppText variant="caption" tone="secondary" numberOfLines={1} style={{ textAlign: 'center' }}>
             {names[previousMetric]}
           </AppText>
         )}
@@ -81,10 +81,9 @@ export function HistoryMetricHeader({
         accessibilityRole="button"
         accessibilityLabel={nextMetric ? names[nextMetric] : undefined}
         onPress={() => nextMetric && onSelectMetric(nextMetric)}
-        style={{ alignItems: 'flex-end' }}
       >
         {nextMetric && (
-          <AppText variant="caption" tone="secondary" numberOfLines={1}>
+          <AppText variant="caption" tone="secondary" numberOfLines={1} style={{ textAlign: 'center' }}>
             {names[nextMetric]}
           </AppText>
         )}

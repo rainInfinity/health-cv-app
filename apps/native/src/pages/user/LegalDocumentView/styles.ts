@@ -1,4 +1,4 @@
-/** 定义用户守则与隐私协议阅读页共用的平铺文档布局样式。 */
+/** 定义用户协议与隐私政策阅读页共用的平铺文档布局样式。 */
 
 import styled from 'styled-components/native'
 

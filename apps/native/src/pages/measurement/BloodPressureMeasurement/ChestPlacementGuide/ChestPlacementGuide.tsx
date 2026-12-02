@@ -7,11 +7,19 @@ import Svg, { Path } from 'react-native-svg'
 import { useTheme } from 'styled-components/native'
 import { ActionButton } from '@/shared/components/ActionButton'
 import { AppText } from '@/shared/components/AppText'
-import { DialogActions, DialogMessageScroll, DialogSurface, Overlay } from '@/shared/components/FeedbackDialog/styles'
+import {
+  DialogActions,
+  DialogHeader,
+  DialogMessage,
+  DialogMessageScroll,
+  DialogSurface,
+  DialogTitle,
+  Overlay,
+} from '@/shared/components/FeedbackDialog/styles'
 import { fingertipMessages } from '@/pages/measurement/FingertipMeasurement/fingertipMessages'
 import { bloodPressureMessages } from '../bloodPressureMessages'
 import { ChestInstructionArtwork } from '../ChestInstructionArtwork'
-import { GuideContent, GuideTitle, SkipControl, SkipMark, StorageError } from './styles'
+import { GuideContent, SkipControl, SkipMark, StorageError } from './styles'
 
 interface ChestPlacementGuideProps {
   /** 页面与当前原生轮次共同决定实际可见性。 */
@@ -30,7 +38,7 @@ export function ChestPlacementGuide({ visible, onConfirm, storageError, reducedM
   const commonMessages = useStore(fingertipMessages)
   const theme = useTheme()
   const insets = useSafeAreaInsets()
-  const { height } = useWindowDimensions()
+  const { height, fontScale } = useWindowDimensions()
   const [skip, setSkip] = useState(false)
   const availableHeight = Math.max(0, height - insets.top - insets.bottom - theme.spacing.xl * 2)
   const artworkHeight = Math.min(128, availableHeight * 0.25)
@@ -43,10 +51,12 @@ export function ChestPlacementGuide({ visible, onConfirm, storageError, reducedM
     <Modal transparent visible={visible} animationType={reducedMotion ? 'none' : 'fade'} statusBarTranslucent onRequestClose={() => undefined}>
       <Overlay style={{ paddingTop: insets.top + theme.spacing.xl, paddingBottom: insets.bottom + theme.spacing.xl }}>
         <DialogSurface accessibilityViewIsModal style={[theme.surfaceElevation.overlay, { maxHeight: availableHeight }]}>
-          <GuideTitle variant="section" accessibilityRole="header">{messages.chestGuideTitle}</GuideTitle>
+          <DialogHeader>
+            <DialogTitle $fontScale={fontScale} accessibilityRole="header">{messages.chestGuideTitle}</DialogTitle>
+          </DialogHeader>
           <DialogMessageScroll showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <GuideContent>
-              <AppText tone="secondary">{messages.chestGuideMessage}</AppText>
+              <DialogMessage tone="secondary" $fontScale={fontScale}>{messages.chestGuideMessage}</DialogMessage>
               {visible && <ChestInstructionArtwork
                 active
                 visible

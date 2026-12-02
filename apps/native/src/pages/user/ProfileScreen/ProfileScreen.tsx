@@ -89,7 +89,7 @@ export function ProfileScreen() {
       >
         <OverviewBody>
           <HeroSection>
-            <UserAvatar uri={avatarUri} size={84} hero />
+            <UserAvatar uri={avatarUri} size={104} hero />
           </HeroSection>
 
           <FlatGroup>

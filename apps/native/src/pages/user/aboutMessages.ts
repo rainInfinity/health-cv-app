@@ -1,4 +1,4 @@
-/** 注册「关于」及协议阅读页文案，并集中维护与 design-demo 一致的用户守则和隐私协议正文。 */
+/** 注册「关于」及协议阅读页文案，并集中维护与 design-demo 一致的用户协议和隐私政策正文。 */
 
 import { defineFeatureMessages } from '@/app/i18n'
 
@@ -40,10 +40,10 @@ export interface LegalDocumentContent {
 /** 关于及协议阅读页的本地化文案。 */
 export const aboutMessages = defineFeatureMessages('pages/about')
 
-/** 与 design-demo 一致的心沐用户守则正文。 */
+/** 与 design-demo 一致的心沐用户协议正文。 */
 export const TERMS_DOCUMENT: LegalDocumentContent = {
   badge: '服务条款',
-  title: '心沐用户守则',
+  title: '心沐用户协议',
   updatedAt: '2026年04月16日',
   notice: '使用心沐服务即代表您已阅读并同意以下条款。本应用健康分析结果仅供参考，不构成医学诊断或治疗建议。',
   sections: [
@@ -71,7 +71,7 @@ export const TERMS_DOCUMENT: LegalDocumentContent = {
       items: [
         {
           label: '合规承诺',
-          body: '我们将严格遵守《隐私协议》规定，在必要范围内合法收集、存储和保护您的个人信息。',
+          body: '我们将严格遵守《隐私政策》规定，在必要范围内合法收集、存储和保护您的个人信息。',
         },
         {
           label: '权限授权',
@@ -107,19 +107,19 @@ export const TERMS_DOCUMENT: LegalDocumentContent = {
         },
         {
           label: '法律适用',
-          body: '本守则的订立、执行与争议解决适用中华人民共和国法律。',
+          body: '本协议的订立、执行与争议解决适用中华人民共和国法律。',
         },
       ],
     },
   ],
 }
 
-/** 与 design-demo 一致的心沐隐私协议正文。 */
+/** 与 design-demo 一致的心沐隐私政策正文。 */
 export const PRIVACY_DOCUMENT: LegalDocumentContent = {
   badge: '隐私保护',
-  title: '心沐隐私协议',
+  title: '心沐隐私政策',
   updatedAt: '2026年04月16日',
-  notice: '心沐深知个人信息对您的重要性。本协议说明我们在提供健康检测与管理服务过程中，如何收集、使用、存储及保护您的个人信息。',
+  notice: '心沐深知个人信息对您的重要性。本政策说明我们在提供健康检测与管理服务过程中，如何收集、使用、存储及保护您的个人信息。',
   sections: [
     {
       num: '一',
@@ -186,7 +186,7 @@ export const PRIVACY_DOCUMENT: LegalDocumentContent = {
       title: '未成年人保护',
       items: [
         {
-          body: '本应用主要面向成人日常健康管理使用。如您为未成年人，请在监护人陪同下阅读本协议并在征得同意后使用。',
+          body: '本应用主要面向成人日常健康管理使用。如您为未成年人，请在监护人陪同下阅读本政策并在征得同意后使用。',
         },
       ],
     },

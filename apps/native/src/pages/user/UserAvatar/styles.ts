@@ -1,4 +1,4 @@
-/** 圆形头像容器样式，支持 76 dp 账户头、84 dp 资料主头像与抽屉预览尺寸。 */
+/** 圆形头像容器样式，支持 76 dp 账户头、104 dp 资料主头像与抽屉预览尺寸。 */
 
 import styled from 'styled-components/native'
 

@@ -1,3 +1,3 @@
-/** 导出用户守则阅读页。 */
+/** 导出用户协议阅读页。 */
 
 export { AboutTermsScreen } from './AboutTermsScreen'

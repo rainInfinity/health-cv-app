@@ -33,38 +33,13 @@ export const ActionRow = styled.View`
 
 export const Scrim = styled.Pressable`
   flex: 1;
-  background-color: ${({ theme }) => `${theme.colors.text.primary}66`};
+  background-color: rgba(38, 38, 38, 0.32);
   justify-content: center;
-  padding: ${({ theme }) => theme.spacing.md}px;
-`
-
-export const ChoiceSheet = styled.View`
-  border-radius: ${({ theme }) => theme.radius.lg}px;
-  border-width: 1px;
-  border-color: ${({ theme }) => theme.colors.border.default};
-  background-color: ${({ theme }) => theme.colors.surface.default};
-  padding: 20px;
-`
-
-export const ChoiceHeader = styled.View`
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-`
-
-export const CloseButton = styled.Pressable`
-  width: 36px;
-  height: 36px;
-  border-radius: 18px;
-  background-color: ${({ theme }) => theme.colors.surface.subtle};
-  align-items: center;
-  justify-content: center;
+  padding: ${({ theme }) => `${theme.spacing.xl}px ${theme.spacing.md}px`};
 `
 
 export const ChoiceList = styled.View`
   gap: 10px;
-  margin-top: 12px;
 `
 
 export const ChoiceCard = styled.Pressable`

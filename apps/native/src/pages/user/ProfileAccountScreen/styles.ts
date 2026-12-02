@@ -24,11 +24,11 @@ export const AvatarTrigger = styled.Pressable`
 
 export const CameraBadge = styled.View`
   position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 28px;
-  height: 28px;
-  border-radius: 14px;
+  right: 1px;
+  bottom: 1px;
+  width: 30px;
+  height: 30px;
+  border-radius: 15px;
   background-color: ${({ theme }) => theme.colors.brand.action};
   border-width: 2px;
   border-color: ${({ theme }) => theme.colors.surface.default};

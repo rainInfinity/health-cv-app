@@ -116,6 +116,30 @@ function buildVisualMapPieces(
   return pieces
 }
 
+/** 日粒度按当日实际记录时间戳动态计算 X 轴起止范围，避免固定 24 小时刻度导致数据聚集。 */
+function dailyTimeBounds(
+  times: readonly number[],
+  dayStart: number,
+  dayEnd: number,
+): { min: number; max: number } {
+  if (times.length === 0) return { min: dayStart, max: dayEnd }
+  const first = Math.min(...times)
+  const last = Math.max(...times)
+  const span = last - first
+  if (span === 0) {
+    const halfWindow = 30 * 60_000
+    return {
+      min: Math.max(dayStart, first - halfWindow),
+      max: Math.min(dayEnd, last + halfWindow),
+    }
+  }
+  const pad = Math.max(2 * 60_000, Math.round((span * 0.08) / 60_000) * 60_000)
+  return {
+    min: Math.max(dayStart, first - pad),
+    max: Math.min(dayEnd, last + pad),
+  }
+}
+
 /** 图例仅操作血压双曲线、面积、均值线和极值，统计始终由调用方的筛选结果决定。 */
 export function HistoryTrend(props: HistoryTrendProps) {
   const theme = useTheme()
@@ -193,6 +217,16 @@ export function HistoryTrend(props: HistoryTrendProps) {
 
   const option = useMemo<TrendOption>(() => {
     const singleSeries = props.labels.length === 1
+    const isSingleDay = props.range.from === props.range.to
+    const dayStart = Date.parse(`${props.range.from}T00:00:00+08:00`)
+    const dayEnd = Date.parse(`${props.range.to}T23:59:59.999+08:00`)
+    const xBounds = isSingleDay
+      ? dailyTimeBounds(
+        props.records.map((record) => Date.parse(record.measuredAt)),
+        dayStart,
+        dayEnd,
+      )
+      : { min: dayStart, max: dayEnd }
     const lowColor = theme.colors.accent.blue
     const highColor = theme.colors.accent.rose
     const highTextColor = theme.colors.accent.roseMuted
@@ -238,20 +272,21 @@ export function HistoryTrend(props: HistoryTrendProps) {
       },
       xAxis: {
         type: 'time',
-        min: Date.parse(`${props.range.from}T00:00:00+08:00`),
-        max: Date.parse(`${props.range.to}T23:59:59.999+08:00`),
-        splitNumber: props.range.from === props.range.to ? 4 : 3,
+        min: xBounds.min,
+        max: xBounds.max,
+        ...(isSingleDay ? { minInterval: 60_000 } : {}),
+        splitNumber: isSingleDay ? 4 : 3,
         axisLine: { show: false },
         axisTick: { show: false },
         splitLine: { show: false },
         axisLabel: {
           color: theme.colors.text.muted,
-          fontSize: 11,
+          fontSize: 12,
           hideOverlap: true,
-          showMinLabel: true,
+          showMinLabel: !isSingleDay,
           alignMinLabel: 'left',
           formatter: (value: number) =>
-            formatBeijingDateTime(value, props.range.from === props.range.to ? 'time' : 'axisDate'),
+            formatBeijingDateTime(value, isSingleDay ? 'time' : 'axisDate'),
         },
       },
       yAxis: {
@@ -262,7 +297,7 @@ export function HistoryTrend(props: HistoryTrendProps) {
         interval: props.domain[2],
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { color: theme.colors.text.muted, fontSize: 11, margin: 6 },
+        axisLabel: { color: theme.colors.text.muted, fontSize: 12, margin: 6 },
         splitLine: { lineStyle: { color: theme.colors.border.default, type: 'dashed' } },
       },
       series: props.labels.map((label, component) => {
@@ -296,7 +331,9 @@ export function HistoryTrend(props: HistoryTrendProps) {
             label: {
               formatter: `{${status}|${icon}} ${formatHistoryNumber(value)}`,
               position,
-              align: index === 0 ? 'left' as const : index >= props.records.length - 2 ? 'right' as const : 'center' as const,
+              align: props.records.length === 1
+                ? 'center' as const
+                : index === 0 ? 'left' as const : index >= props.records.length - 2 ? 'right' as const : 'center' as const,
             },
           }
         }

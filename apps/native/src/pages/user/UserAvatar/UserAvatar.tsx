@@ -9,7 +9,7 @@ import { AvatarFrame } from './styles'
 export interface UserAvatarProps {
   /** 仅存于内存的头像 data URI；为空时展示默认线性头像。 */
   uri: string | null
-  /** 头像直径（dp），如「我的」页 76 dp、个人资料主头像 84 dp。 */
+  /** 头像直径（dp），如「我的」页 76 dp、个人资料主头像 104 dp。 */
   size: number
   /** 是否呈现白环与柔和投影的主头像样式。 */
   hero?: boolean
@@ -20,7 +20,8 @@ export interface UserAvatarProps {
 /** 渲染圆形头像；有鉴权图片时等比裁切填满，否则回退为品牌浅底默认人像。 */
 export function UserAvatar({ uri, size, hero = false, loading = false }: UserAvatarProps) {
   const theme = useTheme()
-  const iconSize = Math.round(size * 0.45)
+  const innerSize = hero ? Math.max(0, size - 8) : size
+  const iconSize = Math.round(innerSize * 0.45)
 
   return (
     <AvatarFrame
@@ -34,7 +35,7 @@ export function UserAvatar({ uri, size, hero = false, loading = false }: UserAva
       ) : uri ? (
         <Image
           source={{ uri }}
-          style={{ width: size, height: size, borderRadius: size / 2 }}
+          style={{ width: innerSize, height: innerSize, borderRadius: innerSize / 2 }}
           resizeMode="cover"
         />
       ) : (

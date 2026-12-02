@@ -1,7 +1,7 @@
 /** 趋势页快速检测入口；复用统一测量门控与设备跳过偏好，心率支持面部／指尖二选一。 */
 
 import { useEffect, useState } from 'react'
-import { Modal } from 'react-native'
+import { Modal, useWindowDimensions } from 'react-native'
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -12,6 +12,13 @@ import { useMeasurementAccess } from '@/app/measurement/useMeasurementAccess'
 import type { MeasurementRouteParams, RootStackParamList } from '@/app/navigation/types'
 import { measurementGuideSkipped } from '@/app/preferences'
 import { AppText } from '@/shared/components/AppText'
+import {
+  DialogCloseButton,
+  DialogCloseCircle,
+  DialogHeader,
+  DialogSurface,
+  DialogTitle,
+} from '@/shared/components/FeedbackDialog/styles'
 import { ArrowRight, ChevronRight, X } from '@/shared/graphics'
 import { historyMessages } from '../historyMessages'
 import type { HistoryMetric } from '../historyModel'
@@ -19,10 +26,7 @@ import {
   ActionRow,
   ChoiceCard,
   ChoiceCopy,
-  ChoiceHeader,
   ChoiceList,
-  ChoiceSheet,
-  CloseButton,
   CopyRow,
   QuickMeasureButton,
   Scrim,
@@ -40,6 +44,7 @@ export interface HistoryQuickMeasureProps {
 export function HistoryQuickMeasure({ metric, focused }: HistoryQuickMeasureProps) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
+  const { fontScale } = useWindowDimensions()
   const messages = useStore(historyMessages)
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
   const checkAccess = useMeasurementAccess()
@@ -113,26 +118,41 @@ export function HistoryQuickMeasure({ metric, focused }: HistoryQuickMeasureProp
         visible={focused && choiceVisible}
         transparent
         animationType="fade"
+        statusBarTranslucent
         onRequestClose={() => setChoiceVisible(false)}
       >
         <Scrim
           onPress={() => setChoiceVisible(false)}
-          style={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }}
+          style={{ paddingTop: insets.top + theme.spacing.xl, paddingBottom: insets.bottom + theme.spacing.xl }}
         >
-          <ChoiceSheet onStartShouldSetResponder={() => true} accessibilityViewIsModal>
-            <ChoiceHeader>
-              <AppText variant="section" style={{ flex: 1 }}>
+          <DialogSurface
+            style={[theme.surfaceElevation.overlay, { gap: 12 }]}
+            onStartShouldSetResponder={() => true}
+            accessibilityViewIsModal
+          >
+            <DialogCloseButton
+              accessibilityRole="button"
+              accessibilityLabel={messages.close}
+              onPress={() => setChoiceVisible(false)}
+            >
+              {({ pressed }) => (
+                <DialogCloseCircle $pressed={pressed}>
+                  <X size={16} color={theme.colors.text.secondary} />
+                </DialogCloseCircle>
+              )}
+            </DialogCloseButton>
+            <DialogHeader $hasClose style={{ marginBottom: 4 }}>
+              <DialogTitle $fontScale={fontScale} accessibilityRole="header">
                 {messages.heartRateMethodTitle}
-              </AppText>
-              <CloseButton
-                accessibilityRole="button"
-                accessibilityLabel={messages.close}
-                onPress={() => setChoiceVisible(false)}
-              >
-                <X size={20} color={theme.colors.text.secondary} />
-              </CloseButton>
-            </ChoiceHeader>
-            <AppText variant="caption" tone="secondary">
+              </DialogTitle>
+            </DialogHeader>
+            <AppText
+              tone="muted"
+              style={{
+                fontSize: theme.typography.size.xs,
+                lineHeight: theme.typography.lineHeight.md * fontScale,
+              }}
+            >
               {messages.heartRateMethodSubtitle}
             </AppText>
             <ChoiceList>
@@ -146,7 +166,7 @@ export function HistoryQuickMeasure({ metric, focused }: HistoryQuickMeasureProp
                 }
               >
                 <ChoiceCopy>
-                  <AppText style={{ fontSize: 15, lineHeight: 22, fontWeight: '600' }}>
+                  <AppText style={{ fontSize: 15, lineHeight: 22 * fontScale, fontWeight: '600' }}>
                     {messages.faceHeartRateChoiceTitle}
                   </AppText>
                   <AppText variant="caption" tone="muted">
@@ -165,7 +185,7 @@ export function HistoryQuickMeasure({ metric, focused }: HistoryQuickMeasureProp
                 }
               >
                 <ChoiceCopy>
-                  <AppText style={{ fontSize: 15, lineHeight: 22, fontWeight: '600' }}>
+                  <AppText style={{ fontSize: 15, lineHeight: 22 * fontScale, fontWeight: '600' }}>
                     {messages.fingertipHeartRateChoiceTitle}
                   </AppText>
                   <AppText variant="caption" tone="muted">
@@ -175,7 +195,7 @@ export function HistoryQuickMeasure({ metric, focused }: HistoryQuickMeasureProp
                 <ChevronRight size={16} color={theme.colors.brand.action} />
               </ChoiceCard>
             </ChoiceList>
-          </ChoiceSheet>
+          </DialogSurface>
         </Scrim>
       </Modal>
     </>

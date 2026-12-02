@@ -1,7 +1,7 @@
 /** 出生日期单日选择六行日历弹窗；支持 12 年分页年份／月份切换、清除与禁选未来日期。 */
 
 import { useEffect, useState } from 'react'
-import { Modal, ScrollView, View } from 'react-native'
+import { Modal, ScrollView, View, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from 'styled-components/native'
 import { ActionButton } from '@/shared/components/ActionButton'
@@ -85,6 +85,7 @@ export function BirthDateModal({
 }: BirthDateModalProps) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
+  const { fontScale } = useWindowDimensions()
   const upperDate = maxDate ?? beijingToday()
   const maxYear = Number(upperDate.slice(0, 4))
   const maxMonth = upperDate.slice(0, 7)
@@ -149,7 +150,15 @@ export function BirthDateModal({
       <Scrim onPress={onCancel} style={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }}>
         <Sheet onStartShouldSetResponder={() => true} accessibilityViewIsModal>
           <SheetHeader>
-            <AppText variant="section" style={{ flex: 1, textAlign: 'center', fontWeight: '700' }}>
+            <AppText
+              style={{
+                flex: 1,
+                fontSize: theme.typography.size.xl,
+                lineHeight: theme.typography.lineHeight.xl * fontScale,
+                fontWeight: theme.typography.weight.bold,
+                textAlign: 'center',
+              }}
+            >
               {title}
             </AppText>
           </SheetHeader>

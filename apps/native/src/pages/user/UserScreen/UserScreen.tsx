@@ -159,7 +159,7 @@ export function UserScreen() {
           accessibilityState={{ disabled: signingOut }}
         >
           <AccountIdentity>
-            <UserAvatar uri={avatarUri} size={76} loading={isRestoring} />
+            <UserAvatar uri={avatarUri} size={76} hero loading={isRestoring} />
             <AccountCopy>
               <AppText variant="title" numberOfLines={1}>
                 {displayName}

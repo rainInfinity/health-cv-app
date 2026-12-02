@@ -467,9 +467,9 @@ export function ProfileAccountScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={messages.changeAvatar}
               >
-                <UserAvatar uri={avatarUri} size={84} hero loading={avatarBusy} />
+                <UserAvatar uri={avatarUri} size={104} hero loading={avatarBusy} />
                 <CameraBadge accessible={false}>
-                  <ProfileFieldIcon name="camera" size={14} color={theme.colors.surface.default} />
+                  <ProfileFieldIcon name="camera" size={15} color={theme.colors.surface.default} />
                 </CameraBadge>
               </AvatarTrigger>
               <AvatarLinkButton

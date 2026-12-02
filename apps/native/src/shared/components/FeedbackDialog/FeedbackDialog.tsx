@@ -1,12 +1,22 @@
 /** 复用统一对话框外观，浮层归属和关闭后的动作由宿主负责。 */
 
-import { Pressable, View, useWindowDimensions } from 'react-native'
+import type { ReactNode } from 'react'
+import { Pressable, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from 'styled-components/native'
 import { ActionButton } from '@/shared/components/ActionButton'
-import { AppText } from '@/shared/components/AppText'
 import { X } from '@/shared/graphics'
-import { DialogActions, DialogMessageScroll, DialogSurface, Overlay } from './styles'
+import {
+  DialogActions,
+  DialogCloseButton,
+  DialogCloseCircle,
+  DialogHeader,
+  DialogMessage,
+  DialogMessageScroll,
+  DialogSurface,
+  DialogTitle,
+  Overlay,
+} from './styles'
 
 /** 描述弹窗中的有名操作及其可选副作用。 */
 export interface FeedbackAction {
@@ -24,6 +34,8 @@ export interface FeedbackModalOptions {
   title: string
   /** 可选说明。 */
   message?: string
+  /** 可选自定义正文节点，位于标题与底部操作之间，受安全区滚动约束。 */
+  content?: ReactNode
   /** 从上到下排列的显式用户操作。 */
   actions: FeedbackAction[]
   /** 关闭按钮的辅助技术名称。 */
@@ -48,21 +60,32 @@ interface FeedbackDialogProps {
 export function FeedbackDialog({ options, onCancel, onAction }: FeedbackDialogProps) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
-  const { height } = useWindowDimensions()
+  const { height, fontScale } = useWindowDimensions()
   return (
     <Pressable style={{ flex: 1 }} onPress={options.dismissOnBackdrop === false ? undefined : onCancel} accessibilityRole="none">
       <Overlay>
         <Pressable onPress={(event) => event.stopPropagation()} accessibilityRole="none" accessibilityViewIsModal>
           <DialogSurface style={[theme.surfaceElevation.overlay, { maxHeight: Math.max(200, height - insets.top - insets.bottom - theme.spacing.xl * 2) }]}>
-            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing.sm }}>
-              <AppText variant="section" style={{ flex: 1 }}>{options.title}</AppText>
-              <Pressable onPress={onCancel} accessibilityRole="button" accessibilityLabel={options.closeLabel} hitSlop={8} style={{ minWidth: theme.icon.touchTarget, minHeight: theme.icon.touchTarget, alignItems: 'center', justifyContent: 'center' }}>
-                <X size={theme.icon.default} color={theme.colors.text.secondary} />
-              </Pressable>
-            </View>
-            {options.message != null && (
-              <DialogMessageScroll style={{ maxHeight: Math.max(96, height * 0.5) }} keyboardShouldPersistTaps="handled">
-                <AppText tone="secondary">{options.message}</AppText>
+            <DialogCloseButton onPress={onCancel} accessibilityRole="button" accessibilityLabel={options.closeLabel}>
+              {({ pressed }) => (
+                <DialogCloseCircle $pressed={pressed}>
+                  <X size={16} color={theme.colors.text.secondary} />
+                </DialogCloseCircle>
+              )}
+            </DialogCloseButton>
+            <DialogHeader $hasClose>
+              <DialogTitle $fontScale={fontScale} accessibilityRole="header">{options.title}</DialogTitle>
+            </DialogHeader>
+            {(options.message != null || options.content != null) && (
+              <DialogMessageScroll
+                style={{ maxHeight: Math.max(96, height * 0.56) }}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+              >
+                {options.message != null && (
+                  <DialogMessage tone="secondary" $fontScale={fontScale}>{options.message}</DialogMessage>
+                )}
+                {options.content}
               </DialogMessageScroll>
             )}
             <DialogActions>

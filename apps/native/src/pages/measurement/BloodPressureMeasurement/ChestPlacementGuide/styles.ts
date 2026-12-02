@@ -2,10 +2,6 @@
 import styled from 'styled-components/native'
 import { AppText } from '@/shared/components/AppText'
 
-export const GuideTitle = styled(AppText)`
-  text-align: center;
-`
-
 export const GuideContent = styled.View`
   gap: ${({ theme }) => theme.spacing.lg}px;
 `

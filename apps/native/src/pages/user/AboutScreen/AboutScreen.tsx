@@ -1,4 +1,4 @@
-/** 展示品牌信息、真实版本号、手动检查更新、官方邮箱复制及用户守则／隐私协议入口。 */
+/** 展示品牌信息、真实版本号、手动检查更新、官方邮箱复制及用户协议／隐私政策入口。 */
 
 import { useCallback, useRef, useSyncExternalStore } from 'react'
 import { ScrollView } from 'react-native'

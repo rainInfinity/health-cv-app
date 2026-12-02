@@ -1,3 +1,3 @@
-/** 导出隐私协议阅读页。 */
+/** 导出隐私政策阅读页。 */
 
 export { AboutPrivacyScreen } from './AboutPrivacyScreen'

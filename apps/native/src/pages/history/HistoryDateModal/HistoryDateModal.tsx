@@ -1,7 +1,7 @@
 /** 固定六行日历与年月日切换弹窗；仅在显式选日并确认合法区间后提交。 */
 
 import { useEffect, useState } from 'react'
-import { Modal, ScrollView, View } from 'react-native'
+import { Modal, ScrollView, View, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useStore } from '@nanostores/react'
 import { useTheme } from 'styled-components/native'
@@ -39,6 +39,7 @@ export interface HistoryDateModalProps {
 export function HistoryDateModal({ visible, range, onCancel, onConfirm }: HistoryDateModalProps) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
+  const { fontScale } = useWindowDimensions()
   const messages = useStore(historyMessages)
   const [draft, setDraft] = useState<HistoryRange>(range)
   const [calendarField, setCalendarField] = useState<'from' | 'to'>('from')
@@ -84,7 +85,15 @@ export function HistoryDateModal({ visible, range, onCancel, onConfirm }: Histor
       <Scrim onPress={onCancel} style={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }}>
         <Sheet onStartShouldSetResponder={() => true} accessibilityViewIsModal>
           <SheetHeader>
-            <AppText variant="section" style={{ flex: 1, textAlign: 'center', fontWeight: '700' }}>
+            <AppText
+              style={{
+                flex: 1,
+                fontSize: theme.typography.size.xl,
+                lineHeight: theme.typography.lineHeight.xl * fontScale,
+                fontWeight: theme.typography.weight.bold,
+                textAlign: 'center',
+              }}
+            >
               {messages.chooseDates}
             </AppText>
           </SheetHeader>
