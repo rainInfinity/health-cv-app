@@ -6,7 +6,7 @@
 
 产品无扰启用前须确认登录身份和匹配模型，调用 `setProductContext({ serviceBaseUrl, channel, userId })` 固定归属；原生实际启用及每次真实解锁再次校验认证资格和撤权代次。运行中的无归属本地服务不能被产品接管，需先明确关闭；底层客户端保留 `setProductContext()` 清空产品上下文的协议，应用层已移除独立开发 Tab 入口。
 
-厂商后台设置与 Android 运行时权限分开，应用不能通用地读取或授予。启用按钮提供后台设置引导，用户确认已设置或不适用后才继续授权。Honor 的“允许后台活动”等设置需用户手动管理，不能据此保证其他机型的后台相机行为。
+系统「忽略电池优化」白名单可通过 `isIgnoringBatteryOptimizations()` 查询，并可通过 `requestIgnoreBatteryOptimizations()` 在当前 `Activity` 上串行拉起系统 `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` 授权弹窗（不支持时兜底 `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`，Android 6.0 以下或已忽略直接返回 `true`，结束后重查真实白名单状态）。厂商私有后台活动设置与系统电池优化白名单、Android 运行时权限均分开，应用不能通用地读取或授予，仍需用户在系统应用设置中手动管理。启用前弹窗按当前设备品牌提供简短后台设置指引，并提供「继续开启」与「打开应用设置」两个操作；点击「继续开启」且当前未忽略电池优化时先触发一次系统忽略电池优化申请（拒绝或无法拉起不阻断后续相机、通知授权与服务启用），仅点击「打开应用设置」或取消均不启用服务。
 
 状态依次如实报告 `disabled`、`starting`、`waiting`、`observing`、`measuring`、`stopping` 和 `failed`。持续通知使用静默渠道，提供“关闭无扰采集”操作；普通关闭、系统停止、进程死亡或普通启动不会自动恢复，需用户重新启用。唯一例外是用户本次明确确认的同进程热更新交接，规则如下。
 
@@ -14,9 +14,9 @@
 
 真实 `USER_PRESENT` 只提供启动候选：服务已启用、权限和通知条件有效、周期满足、没有正在处理的机会且相机可用时才启动。仅唤醒屏幕、周期自然到期、观察超时或相机忙都不会启动、排队或重试。
 
-`intervalSeconds` 是两次机会首帧之间的最短周期，Release默认600秒（10分钟），Debug本地测试默认30秒。周期满足后仍须新的真实解锁，不是定时自动开相机。每次机会首帧回调时记录 `SystemClock.elapsedRealtimeNanos()` 作为周期锚点；首帧前失败不占周期，交付首帧后即使无人脸或随后中断仍占周期。墙上时钟变化不影响周期。
+`intervalSeconds` 是两次机会首帧之间的最短周期，原生未覆写默认值在Release为600秒（10分钟）、Debug本地测试为30秒。周期满足后仍须新的真实解锁，不是定时自动开相机。每次机会首帧回调时记录 `SystemClock.elapsedRealtimeNanos()` 作为周期锚点；首帧前失败不占周期，交付首帧后即使无人脸或随后中断仍占周期。墙上时钟变化不影响周期。
 
-`PassiveCaptureConfig.measurementDurationSeconds` 是人脸就绪后的正式测量时长，默认12秒；主动仍为30秒，频谱算法统一3秒窗口、1秒步长，SNR门槛保持3 dB。旧默认周期7200秒和时长30秒分别一次迁移至新默认，其他自定义值保留；旧版本未记录配置来源，无法区分恰好等于旧默认的人工配置。默认周期不写入持久键，避免Debug默认污染Release。读取或迁移设置不启用服务；非法配置仍返回错误。完整频谱首窗理想连续输入约需6.5秒，较短会话可能只有逐搏初步值或始终没有合格结果，不延长检测或补造读数。
+`PassiveCaptureConfig.measurementDurationSeconds` 是人脸就绪后的正式测量时长，原生未覆写默认12秒；产品前端在启用无扰前统一通过 `setConfig()` 下发 `intervalSeconds = 600`、`measurementDurationSeconds = 10`，覆盖设备本地可能留存的旧自定义值。主动仍为30秒，频谱算法统一3秒窗口、1秒步长，SNR门槛保持3 dB。旧默认周期7200秒和时长30秒分别一次迁移至新默认，其他自定义值保留；旧版本未记录配置来源，无法区分恰好等于旧默认的人工配置。默认周期不写入持久键，避免Debug默认污染Release。读取或迁移设置不启用服务；非法配置仍返回错误。完整频谱首窗理想连续输入约需6.5秒，较短会话可能只有逐搏初步值或始终没有合格结果，不延长检测或补造读数。
 
 ## 共用内核与独立生命周期
 
@@ -53,7 +53,7 @@ RPPG 文件路径、字段、时间精度、完整发布条件及全部合法终
 - 首帧后锁屏、关闭服务等合法生命周期中断：可发布 `source=passive`、`termination=interrupted` 的完整结果，信号结论按实际样本记录。
 - 算法、输出初始化、写入或收尾等技术失败：不发布完成产物，临时或不完整目录不可查询。
 
-`PassiveCaptureClient` 提供服务快照、通知设置、启停和配置保存；`listArtifacts()` 返回共用 `RPPGArtifact`，包含来源、终止原因、信号结论、样本计数及文件引用。被动来源为 `passive`。新v2会话包含 `session.json/pulse.csv/hr.csv/beat.csv`；旧v1三件套仍可查，不补造逐搏序列。
+`PassiveCaptureClient` 提供服务快照、通知设置、忽略电池优化查询与申请、启停和配置保存；`listArtifacts()` 返回共用 `RPPGArtifact`，包含来源、终止原因、信号结论、样本计数及文件引用。被动来源为 `passive`。新v2会话包含 `session.json/pulse.csv/hr.csv/beat.csv`；旧v1三件套仍可查，不补造逐搏序列。
 
 `listVideoArtifacts()` 独立查询升级前已完成且可读的 `PassiveVideoArtifact`，保留真实宽高、时长、大小和内部 `files/passive-capture/<sessionId>/video.mp4` 路径。旧视频仅供历史查询，不重编码、不迁移、不删除、不转换为 RPPG，也不再生成新录像。新 RPPG 结果保存在 `Android/data/com.healthcvapp.mobile/files/acquisition/rppg/`，查询合并已有内部结果；仅新的可信正常产品四文件具备同步资格，旧文件与无归属本地产物不自动补传，所有文件不自动清理。外部目录不需要新增存储权限，卸载仍会删除，不等于公共共享存储。
 

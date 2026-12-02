@@ -46,7 +46,7 @@ adb -s <device-serial> install -r apps/native/android/app/build/outputs/apk/rele
 
 当前 Release 与 Debug 都使用 `debug.keystore`，仅供内部安装，不是正式发布签名。相同签名覆盖安装可保留数据；不要为解决连接问题随意卸载、清数据或清除 AVD 用户数据，以免丢失应用专属外部目录及已有内部目录中的采集文件。
 
-当前开发测试 API 为 `http://117.72.36.218:11111`，默认值维护在 `.env` 并同步 `.env.template`。`with-android-network-policy` CNG 插件统一写入 `android:usesCleartextTraffic="true"`，Debug 与内部 Release 均允许 HTTP，不限制为本机或指定地址；不只手改生成的 Manifest。
+当前开发测试 API 为 `http://117.72.36.218:11111`，默认值维护在 `.env` 并同步 `.env.template`。`with-android-network-policy` CNG 插件统一写入 `android:usesCleartextTraffic="true"`，Debug 与内部 Release 均允许 HTTP，不限制为本机或指定地址；不只手改生成的 Manifest。`with-android-arm64-only` 插件将 `gradle.properties` 中的 `reactNativeArchitectures` 固定为 `arm64-v8a`，面向主流 64 位 Android 真机与 ARM64 模拟器构建并显著减小 APK 体积。
 
 原生应用版本以 `app.json` 的 `expo.version` 和 `android.versionCode` 为准，应用包的 `package.json.version` 保持同步。更改原生网络策略须生成新 APK，并将热更新绑定到该新基准；不能仅用 OTA 让旧 APK 获得 HTTP 权限。正式发布前切换 HTTPS 域名，将插件中的明文许可改为 `false`，重新 prebuild、构建并登记基准。
 
@@ -103,7 +103,7 @@ adb -s <device-serial> shell am start -W -a android.intent.action.VIEW \
 
 ### 被动 RPPG
 
-进入功能页只读快照，离页不停止服务。`intervalSeconds` 在Debug默认30秒，Release默认600秒；`measurementDurationSeconds` 默认12秒，观察上限默认5秒；主动仍30秒，两种方式共用3秒频谱窗与1秒步长，SNR门槛保持3 dB。完整频谱首窗理想连续输入约需6.5秒，短时长或输入断段不保证有结果。
+进入功能页只读快照，离页不停止服务。原生未覆写默认值中，`intervalSeconds` 在Debug默认30秒、Release默认600秒，`measurementDurationSeconds` 默认12秒；产品前端在启用无扰前统一通过 `setConfig()` 写入 `600` 秒周期与 `10` 秒正式测量时长，以覆盖设备本地可能遗留的旧值。观察上限默认5秒，主动仍30秒，两种方式共用3秒频谱窗与1秒步长，SNR门槛保持3 dB。完整频谱首窗理想连续输入约需6.5秒，短时长或输入断段不保证有结果。
 
 打开功能页“无扰心率检测”开关后，按说明与系统界面处理 `CAMERA`、`POST_NOTIFICATIONS` 与“无扰式采集状态”渠道。厂商后台设置不能自动授予；Honor 等机型按页面引导手动设置，不把该设置当作通用 Android 权限。
 
