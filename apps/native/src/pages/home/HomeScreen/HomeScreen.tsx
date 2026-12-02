@@ -13,6 +13,8 @@ import type { HealthMetric, RootStackParamList } from '@/app/navigation/types'
 import { METRIC_ENTRIES, resolveMeasurementEntry } from '@/app/measurement/entry'
 import { measurementGuideSkipped } from '@/app/preferences'
 import { useMeasurementAccess } from '@/app/measurement/useMeasurementAccess'
+import { useHealthProfileCompleteness } from '@/app/profile/useHealthProfileCompleteness'
+import { HealthProfileGuideBanner } from '@/pages/user/profile/HealthProfileGuideBanner'
 import { useLatestHealth } from '../useLatestHealth'
 import { selectHealthPresentation } from '@/pages/home/healthPresentation'
 import { homeMessages } from '@/pages/home/homeMessages'
@@ -51,10 +53,17 @@ export function HomeScreen() {
     feedback.show({ tone: 'error', showLabel: false, message: latest.hasPrevious ? messages.refreshFailed : messages.loadFailed })
   }, [latest.errorUpdatedAt, latest.fetching, latest.hasPrevious, messages, feedback.visible, feedback.show])
   const checkAccess = useMeasurementAccess()
+  const { completeness: healthCompleteness } = useHealthProfileCompleteness()
   const openingMeasurement = useRef(false)
   const presentation = selectHealthPresentation(authState, latest.data)
   const measuredAt = formatMeasuredAt(presentation.records.bloodPressure?.submittedAt ?? null, messages.noRecord)
   const isAuthenticated = authState.status === 'authenticated'
+  const showHealthGuideBanner =
+    isAuthenticated &&
+    healthCompleteness != null &&
+    !healthCompleteness.isComplete &&
+    latest.mode !== 'loading' &&
+    latest.mode !== 'refreshing'
   const openMetric = (metric: Exclude<HealthMetric, 'faceHeartRate'>) => {
     if (!isAuthenticated) {
       navigation.navigate('Login')
@@ -67,8 +76,8 @@ export function HomeScreen() {
     if (openingMeasurement.current) return
     openingMeasurement.current = true
     try {
-      if (!await checkAccess('chest')) return
       const entry = METRIC_ENTRIES.bloodPressure
+      if (!await checkAccess('chest', { entry })) return
       navigation.navigate(...resolveMeasurementEntry(entry, measurementGuideSkipped[entry.method].get()))
     } finally {
       openingMeasurement.current = false
@@ -105,6 +114,14 @@ export function HomeScreen() {
           <AppText variant="caption" tone="secondary">{messages.disclaimer}</AppText>
         </Disclaimer>
       </HomeHeader>
+
+      {showHealthGuideBanner && healthCompleteness != null ? (
+        <HealthProfileGuideBanner
+          completeness={healthCompleteness}
+          onPress={() => navigation.navigate('ProfileHealth', { flow: { mode: 'guide' } })}
+          style={{ marginBottom: theme.spacing.sm }}
+        />
+      ) : null}
 
       <AppCard
         variant="health"

@@ -53,6 +53,17 @@ type FeatureMessageParameters = {
   },
   'pages/profile': {
     currentAccountHint: { username: string }
+    guideBannerMissing: { missing: string }
+    guideBannerA11y: { completed: number; total: number; missing: string }
+    guideModalProgressDone: { completed: number; total: number }
+    gateModalMissingCount: { count: number }
+    completenessDone: { completed: number; total: number }
+    completenessProgress: { completed: number; total: number }
+    editTipGateReady: { action: string }
+    editTipGateMissing: { action: string; completed: number; total: number; missing: string }
+    editTipGuideMissing: { completed: number; total: number; missing: string }
+    editTipProfileMissing: { completed: number; total: number; missing: string }
+    requiredFieldsMissingError: { missing: string }
   },
   'acquisition/passive': {
     durationBelowMinimum: { seconds: string }

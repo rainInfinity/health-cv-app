@@ -196,6 +196,9 @@ export type ProfileFieldIconName =
   | 'edit'
   | 'camera'
   | 'info'
+  | 'check'
+  | 'clipboard'
+  | 'alert'
 
 /** 渲染个人资料分组行、编辑入口与提示条的线性图标。 */
 export function ProfileFieldIcon({
@@ -286,6 +289,20 @@ export function ProfileFieldIcon({
           <Circle cx={12} cy={12} r={9} />
           <Path d="M12 11v5" />
           <Circle cx={12} cy={8} r={0.8} fill={color} stroke="none" />
+        </>
+      )}
+      {name === 'check' && <Path d="m5 12 4.5 4.5L19 7" />}
+      {name === 'clipboard' && (
+        <>
+          <Rect x={5} y={4} width={14} height={17} rx={2.5} />
+          <Path d="M9 4V3h6v1M9 11h6M9 15h4" />
+        </>
+      )}
+      {name === 'alert' && (
+        <>
+          <Circle cx={12} cy={12} r={9} />
+          <Path d="M12 8v4.5" />
+          <Circle cx={12} cy={16} r={0.8} fill={color} stroke="none" />
         </>
       )}
     </Svg>

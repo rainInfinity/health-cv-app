@@ -1,29 +1,91 @@
 /** 提供健康、功能、趋势和我的四个底部入口。 */
 
+import { useEffect } from 'react'
 import { useStore } from '@nanostores/react'
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
+import { useIsFocused, useNavigation } from '@react-navigation/native'
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { Image, Pressable, Text, View } from 'react-native'
 import { ProductTabIcon } from '@/shared/graphics'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from 'styled-components/native'
+import { feedbackMessages } from '@/app/i18n/feedbackMessages'
 import { requestAcquisitionLeave } from '@/app/navigation/acquisitionNavigationGuard'
 import { requestRPPGLeave } from '@/app/navigation/rppgNavigationGuard'
 import { productNavigationMessages } from '@/app/i18n/productNavigationMessages'
-import type { ProductTabParamList } from '@/app/navigation/types'
+import type { ProductTabParamList, RootStackParamList } from '@/app/navigation/types'
 import { OPERATION_PHOTOS } from '@/app/measurement/operationPhotos'
+import { useHealthProfileCompleteness } from '@/app/profile/useHealthProfileCompleteness'
+import { useAppServices } from '@/app/providers/AppProviders'
+import { useFeedback } from '@/shared/components/FeedbackHost'
 import { HomeScreen } from '@/pages/home/HomeScreen'
 import { FeaturesScreen } from '@/pages/features/FeaturesScreen'
 import { HistoryScreen } from '@/pages/history/HistoryScreen'
 import { UserScreen } from '@/pages/user/UserScreen'
+import { HealthProfileGuideDialogContent } from '@/pages/user/profile/HealthProfileDialogContent'
+import { profileMessages } from '@/pages/user/profileMessages'
 
 const Tab = createBottomTabNavigator<ProductTabParamList>()
 const CARD_PHOTO_SOURCES = Object.values(OPERATION_PHOTOS).map((photos) => photos.card)
 
-/** 产品页共享同一 Tab 容器，保留筛选及既有采集资源交接。 */
+/** 记录进程内已弹出过健康资料首次完善引导的认证代次；退出或换号产生新代次自然复位。 */
+const promptedGuideGenerations = new Set<number>()
+
+/** 产品页共享同一 Tab 容器，保留筛选、首次完善引导及既有采集资源交接。 */
 export function ProductTabs() {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const labels = useStore(productNavigationMessages)
+  const isFocused = useIsFocused()
+  const rootNavigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
+  const services = useAppServices()
+  const { showModal } = useFeedback()
+  const { isAuthenticated, sessionGeneration, completeness } = useHealthProfileCompleteness()
+
+  useEffect(() => {
+    if (
+      !isFocused ||
+      !isAuthenticated ||
+      sessionGeneration == null ||
+      completeness == null ||
+      completeness.isComplete
+    ) {
+      return
+    }
+    if (promptedGuideGenerations.has(sessionGeneration)) return
+
+    // 延后到路由切换完成之后再弹出，避免被返回主界面时的全局导航监听关闭。
+    let cancelled = false
+    const timer = setTimeout(() => {
+      if (cancelled) return
+      if (!services?.auth.isAuthenticatedAt(sessionGeneration)) return
+      if (promptedGuideGenerations.has(sessionGeneration)) return
+      promptedGuideGenerations.add(sessionGeneration)
+
+      const messages = profileMessages.get()
+      const shared = feedbackMessages.get()
+      showModal({
+        title: messages.guideModalTitle,
+        content: <HealthProfileGuideDialogContent completeness={completeness} />,
+        closeLabel: shared.dismiss,
+        actions: [
+          {
+            label: messages.guideModalPrimary,
+            primary: true,
+            onPress: () => rootNavigation.navigate('ProfileHealth', { flow: { mode: 'guide' } }),
+          },
+          {
+            label: messages.guideModalSecondary,
+          },
+        ],
+      })
+    }, 0)
+
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [completeness, isAuthenticated, isFocused, rootNavigation, services, sessionGeneration, showModal])
 
   return (
     <Tab.Navigator

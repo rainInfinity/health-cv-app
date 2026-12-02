@@ -10,6 +10,14 @@ const {
   splitDecimalForWheel,
   toHistoryAnswer,
 } = require('../node_modules/.cache/native-test/pages/user/ProfileHealthScreen/profilePatch.js');
+const {
+  evaluateHealthProfileCompleteness,
+} = require('../node_modules/.cache/native-test/app/profile/healthProfileCompleteness.js');
+const {
+  clearPassiveEnableResume,
+  consumePassiveEnableResume,
+  schedulePassiveEnableResume,
+} = require('../node_modules/.cache/native-test/app/profile/passiveResume.js');
 
 test('服务端缺键或 historyJson 为空时默认映射为「不清楚」，不会隐式写入 false', () => {
   assert.equal(toHistoryAnswer(true), 'true');
@@ -87,4 +95,78 @@ test('双列滚轮拆分正确处理空值、边界裁剪与小数四舍五入',
   assert.deepEqual(splitDecimalForWheel('172.50', 100, 230, 170), { whole: '172', decimal: '5' });
   assert.deepEqual(splitDecimalForWheel('65.25', 25, 200, 60), { whole: '65', decimal: '3' });
   assert.deepEqual(splitDecimalForWheel('300.0', 100, 230, 170), { whole: '230', decimal: '0' });
+});
+
+test('健康资料完善度按 5 项基本体征判定：缺失与空白输入返回正确进度与缺失清单', () => {
+  const empty = evaluateHealthProfileCompleteness(undefined);
+  assert.equal(empty.isComplete, false);
+  assert.equal(empty.completedCount, 0);
+  assert.equal(empty.totalCount, 5);
+  assert.deepEqual(empty.missingKeys, ['name', 'gender', 'birthDate', 'heightCm', 'weightKg']);
+
+  const partial = evaluateHealthProfileCompleteness({
+    name: '小安',
+    gender: 0,
+    birthDate: null,
+    heightCm: null,
+    weightKg: null,
+  });
+  assert.equal(partial.isComplete, false);
+  assert.equal(partial.completedCount, 1);
+  assert.deepEqual(partial.missingKeys, ['gender', 'birthDate', 'heightCm', 'weightKg']);
+
+  const invalidValues = evaluateHealthProfileCompleteness({
+    name: '   ',
+    gender: 3,
+    birthDate: '  ',
+    heightCm: '0',
+    weightKg: '-5',
+  });
+  assert.equal(invalidValues.isComplete, false);
+  assert.equal(invalidValues.completedCount, 0);
+  assert.deepEqual(invalidValues.missingKeys, ['name', 'gender', 'birthDate', 'heightCm', 'weightKg']);
+});
+
+test('五项基本体征齐全且病史为空或不清楚时判定为已完善 5/5', () => {
+  const completeProfile = evaluateHealthProfileCompleteness({
+    name: '小安',
+    gender: 2,
+    birthDate: '1994-08-12',
+    heightCm: '165.0',
+    weightKg: '52.5',
+    medicalHistory: null,
+    historyJson: {},
+  });
+  assert.equal(completeProfile.isComplete, true);
+  assert.equal(completeProfile.completedCount, 5);
+  assert.equal(completeProfile.totalCount, 5);
+  assert.deepEqual(completeProfile.missingKeys, []);
+  assert.deepEqual(completeProfile.missingItems, []);
+
+  const completeDraft = evaluateHealthProfileCompleteness(
+    createProfileHealthDraft({
+      name: '小安',
+      gender: 1,
+      birthDate: '1990-01-01',
+      heightCm: '175.0',
+      weightKg: '68.0',
+      medicalHistory: null,
+      historyJson: {},
+    }),
+  );
+  assert.equal(completeDraft.isComplete, true);
+  assert.equal(completeDraft.completedCount, 5);
+});
+
+test('无扰开启待续接标记按认证代次一次性消费，换号或清理后失效', () => {
+  clearPassiveEnableResume();
+  assert.equal(consumePassiveEnableResume(1), false);
+
+  schedulePassiveEnableResume(3);
+  assert.equal(consumePassiveEnableResume(3), true);
+  assert.equal(consumePassiveEnableResume(3), false);
+
+  schedulePassiveEnableResume(4);
+  assert.equal(consumePassiveEnableResume(5), false);
+  assert.equal(consumePassiveEnableResume(4), false);
 });

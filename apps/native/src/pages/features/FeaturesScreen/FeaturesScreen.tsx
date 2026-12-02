@@ -11,8 +11,10 @@ import type { MeasurementRouteParams, RootStackParamList } from '@/app/navigatio
 import { METHOD_ENTRIES, resolveMeasurementEntry } from '@/app/measurement/entry'
 import { measurementGuideSkipped } from '@/app/preferences'
 import { useMeasurementAccess } from '@/app/measurement/useMeasurementAccess'
+import { useHealthProfileCompleteness } from '@/app/profile/useHealthProfileCompleteness'
 import { CapturePhoto } from '@/pages/features/CapturePhoto'
 import { PassiveHeartRateCard } from '@/pages/features/PassiveHeartRateCard'
+import { HealthProfileGuideBanner } from '@/pages/user/profile/HealthProfileGuideBanner'
 import { AppCard } from '@/shared/components/AppCard'
 import { AppText } from '@/shared/components/AppText'
 import { PageContainer } from '@/shared/components/PageContainer'
@@ -25,12 +27,13 @@ export function FeaturesScreen() {
   const messages = useStore(featuresMessages)
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
   const checkAccess = useMeasurementAccess()
+  const { isAuthenticated, completeness: healthCompleteness } = useHealthProfileCompleteness()
   const { width, height } = useWindowDimensions()
   const compact = height < 740
 
   /** 在入口直接应用设备偏好，不挂载隐藏引导页或补弹声音提醒。 */
   const enterMeasurement = async (entry: MeasurementRouteParams) => {
-    if (!await checkAccess(entry.method)) return
+    if (!await checkAccess(entry.method, { entry })) return
     const destination = resolveMeasurementEntry(entry, measurementGuideSkipped[entry.method].get())
     navigation.navigate(...destination)
   }
@@ -47,6 +50,12 @@ export function FeaturesScreen() {
           {messages.disclaimer}
         </AppText>
       </FeatureIntro>
+      {isAuthenticated && healthCompleteness != null && !healthCompleteness.isComplete ? (
+        <HealthProfileGuideBanner
+          completeness={healthCompleteness}
+          onPress={() => navigation.navigate('ProfileHealth', { flow: { mode: 'guide' } })}
+        />
+      ) : null}
       <PassiveHeartRateCard />
       <FeatureList style={{ gap: compact ? 10 : 14 }}>
         {(['face', 'fingertip', 'chest'] as const).map((method) => (

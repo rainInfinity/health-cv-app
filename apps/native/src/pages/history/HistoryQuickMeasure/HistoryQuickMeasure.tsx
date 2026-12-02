@@ -7,6 +7,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useStore } from '@nanostores/react'
 import { useTheme } from 'styled-components/native'
+import { useAuthState } from '@/app/auth/useAuthState'
 import { METRIC_ENTRIES, resolveMeasurementEntry } from '@/app/measurement/entry'
 import { useMeasurementAccess } from '@/app/measurement/useMeasurementAccess'
 import type { MeasurementRouteParams, RootStackParamList } from '@/app/navigation/types'
@@ -47,6 +48,7 @@ export function HistoryQuickMeasure({ metric, focused }: HistoryQuickMeasureProp
   const { fontScale } = useWindowDimensions()
   const messages = useStore(historyMessages)
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
+  const authState = useAuthState()
   const checkAccess = useMeasurementAccess()
   const [choiceVisible, setChoiceVisible] = useState(false)
 
@@ -62,17 +64,27 @@ export function HistoryQuickMeasure({ metric, focused }: HistoryQuickMeasureProp
     diabetesRisk: { label: messages.quickMeasureDiabetesRisk, method: messages.quickMethodFingertip },
   }
 
-  /** 按入口配置检查认证与模型目录，通过后依据设备跳过偏好跳转准备页或检测页。 */
-  async function startMeasurement(entry: MeasurementRouteParams) {
-    setChoiceVisible(false)
-    if (!await checkAccess(entry.method)) return
+  /** 按入口配置检查认证、健康资料与模型目录，通过后依据设备跳过偏好跳转准备页或检测页。 */
+  async function startMeasurement(entry: MeasurementRouteParams, fromChoiceModal = false) {
+    if (fromChoiceModal) {
+      setChoiceVisible(false)
+      // 等待本地二选一 Modal 关闭后再可能弹出全局拦截 Modal，避免 Android 连续弹窗冲突。
+      await new Promise((resolve) => setTimeout(resolve, 80))
+    } else {
+      setChoiceVisible(false)
+    }
+    if (!await checkAccess(entry.method, { entry })) return
     const destination = resolveMeasurementEntry(entry, measurementGuideSkipped[entry.method].get())
     navigation.navigate(...destination)
   }
 
-  /** 心率弹出面部／指尖二选一，其余指标直接进入对应部位流程。 */
+  /** 游客直接进入登录门控；已登录心率弹出面部／指尖二选一，其余指标直接进入对应部位流程。 */
   function handlePress() {
     if (metric === 'heartRate') {
+      if (authState.status !== 'authenticated') {
+        void checkAccess('face', { entry: { method: 'face', target: 'faceHeartRate' } })
+        return
+      }
       setChoiceVisible(true)
       return
     }
@@ -158,7 +170,7 @@ export function HistoryQuickMeasure({ metric, focused }: HistoryQuickMeasureProp
             <ChoiceList>
               <ChoiceCard
                 accessibilityRole="button"
-                onPress={() => void startMeasurement({ method: 'face', target: 'faceHeartRate' })}
+                onPress={() => void startMeasurement({ method: 'face', target: 'faceHeartRate' }, true)}
                 style={({ pressed }) =>
                   pressed
                     ? { backgroundColor: theme.colors.brand.subtle, borderColor: theme.colors.brand.primary }
@@ -177,7 +189,7 @@ export function HistoryQuickMeasure({ metric, focused }: HistoryQuickMeasureProp
               </ChoiceCard>
               <ChoiceCard
                 accessibilityRole="button"
-                onPress={() => void startMeasurement({ method: 'fingertip', target: 'heartRate' })}
+                onPress={() => void startMeasurement({ method: 'fingertip', target: 'heartRate' }, true)}
                 style={({ pressed }) =>
                   pressed
                     ? { backgroundColor: theme.colors.brand.subtle, borderColor: theme.colors.brand.primary }

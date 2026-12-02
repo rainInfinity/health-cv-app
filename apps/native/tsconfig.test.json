@@ -70,6 +70,8 @@
     "src/pages/user/AuthScreen/AuthScreen.tsx",
     "src/pages/user/FeedbackScreen/feedbackValidation.ts",
     "src/pages/user/FeedbackScreen/feedbackHistoryController.ts",
+    "src/app/profile/healthProfileCompleteness.ts",
+    "src/app/profile/passiveResume.ts",
     "src/pages/user/ProfileAccountScreen/accountSecurityValidation.ts",
     "src/pages/user/ProfileHealthScreen/profilePatch.ts",
     "src/pages/user/signOutFeedback.ts",

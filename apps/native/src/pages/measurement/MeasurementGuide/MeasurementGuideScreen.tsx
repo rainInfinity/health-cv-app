@@ -87,7 +87,7 @@ export function MeasurementGuideScreen({ navigation, route }: NativeStackScreenP
 
   /** 跳过时移除准备层级，其他指尖式流程保留准备页供返回。 */
   const startMeasurement = useCallback(async () => {
-    if (!await checkAccess(method)) return
+    if (!await checkAccess(method, { entry: { method, target } })) return
     const destination = resolveMeasurementEntry({ method, target }, true)
     if (method === 'face' || skipped) {
       navigation.replace(...destination)

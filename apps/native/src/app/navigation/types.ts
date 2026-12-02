@@ -25,6 +25,36 @@ export interface MeasurementRouteParams {
   target?: MeasurementTarget
 }
 
+/** 健康资料编辑页待续接的检测或无扰开启目标。 */
+export type ProfileHealthGateTarget =
+  | {
+      /** 主动检测续接目标。 */
+      kind: 'measurement'
+      /** 原入口对应的检测方式与指标说明上下文。 */
+      entry: MeasurementRouteParams
+    }
+  | {
+      /** 无扰心率开启续接目标。 */
+      kind: 'passive'
+    }
+
+/** 健康资料编辑页的进入流程与保存后续接意图。 */
+export type ProfileHealthFlow =
+  | {
+      /** 从个人资料常规进入，允许自由局部差量保存。 */
+      mode: 'profile'
+    }
+  | {
+      /** 从登录后首次引导弹窗或首页／功能页引导条进入，需补全 5 项后返回。 */
+      mode: 'guide'
+    }
+  | {
+      /** 从检测前或无扰开启前拦截弹窗进入，需补全 5 项后自动续接。 */
+      mode: 'gate'
+      /** 补全保存成功后待续接的目标。 */
+      target: ProfileHealthGateTarget
+    }
+
 /** 依次展示产品页并保留各自导航状态的底部 Tab。 */
 export type ProductTabParamList = {
   /** 健康摘要。 */
@@ -74,14 +104,14 @@ export type RootStackParamList = {
   Feedback: undefined
   /** 关于应用、检查更新与官方联系入口页，无底部导航栏。 */
   About: undefined
-  /** 心沐用户守则阅读页，无底部导航栏。 */
+  /** 心沐用户协议阅读页，无底部导航栏。 */
   AboutTerms: undefined
-  /** 心沐隐私协议阅读页，无底部导航栏。 */
+  /** 心沐隐私政策阅读页，无底部导航栏。 */
   AboutPrivacy: undefined
   /** 个人资料只读展示页，无底部导航栏。 */
   Profile: undefined
   /** 账号资料与安全（头像、修改账号、修改密码）编辑页，无底部导航栏。 */
   ProfileAccount: undefined
-  /** 健康资料差量编辑页，无底部导航栏。 */
-  ProfileHealth: undefined
+  /** 健康资料差量编辑页，无底部导航栏；支持常规、引导与检测拦截续接流程。 */
+  ProfileHealth: { flow?: ProfileHealthFlow } | undefined
 }
