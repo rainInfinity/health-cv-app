@@ -6,6 +6,11 @@ import { initializePersistentStorage } from '../storage/mmkv'
 import { decodeLanguagePreference } from './types'
 import type { LanguagePreference } from './types'
 import { createChestPlacementGuidePreference, createMeasurementGuidePreferences } from './measurementGuide'
+import {
+  CURRENT_LEGAL_CONSENT_VERSION,
+  createLegalConsentTracker,
+  createLegalConsentVersionPreference,
+} from './legalConsent'
 
 initializePersistentStorage()
 
@@ -36,4 +41,23 @@ export const measurementGuideSkipped = createMeasurementGuidePreferences()
 /** 血压贴胸动作指导的独立跳过偏好，不影响检测准备或账号状态。 */
 export const chestPlacementGuideSkipped = createChestPlacementGuidePreference()
 
+/** 设备级协议同意版本号；退出或切换账号不清除。 */
+export const legalConsentVersion = createLegalConsentVersionPreference()
+
+const legalConsentTracker = createLegalConsentTracker(
+  legalConsentVersion,
+  CURRENT_LEGAL_CONSENT_VERSION,
+)
+
+/** 返回当前设备或本进程是否已同意最新生效的协议版本。 */
+export function hasAgreedLegalConsent(): boolean {
+  return legalConsentTracker.hasAgreed()
+}
+
+/** 写入当前协议同意版本；本地写入失败时在当前进程内放行并返回 false。 */
+export function recordLegalConsent(): boolean {
+  return legalConsentTracker.recordConsent()
+}
+
+export { CURRENT_LEGAL_CONSENT_VERSION }
 export type { LanguagePreference } from './types'

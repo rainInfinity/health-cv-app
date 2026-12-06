@@ -10,6 +10,7 @@ import { useTheme } from 'styled-components/native'
 
 import appConfig from '../../../../app.json'
 import { useAuthState } from '@/app/auth/useAuthState'
+import { requireLegalConsent } from '@/app/legal'
 import { useAppServices } from '@/app/providers/AppProviders'
 import type { RootStackParamList } from '@/app/navigation/types'
 import { authMessages } from '@/pages/user/authMessages'
@@ -102,10 +103,14 @@ export function UserScreen() {
     })
   }
 
-  /** 按页面归属分流入口；个人资料与意见反馈按认证态门控，语言设置弹出页内滚轮，关于进入独立子页。 */
+  /** 按页面归属分流入口；个人资料、意见反馈与登录跳转遵循协议与认证门控，语言设置弹出页内滚轮，关于进入独立子页。 */
   function openMenu(key: string): void {
     if (key === 'personalProfile') {
-      navigation.navigate(isAuthenticated ? 'Profile' : 'Login')
+      if (isAuthenticated) {
+        navigation.navigate('Profile')
+      } else {
+        requireLegalConsent(() => navigation.navigate('Login'))
+      }
       return
     }
     if (key === 'myRecords') {
@@ -121,7 +126,7 @@ export function UserScreen() {
       return
     }
     if (key === 'helpFeedback') {
-      navigation.navigate(isAuthenticated ? 'Feedback' : 'Login')
+      requireLegalConsent(() => navigation.navigate(isAuthenticated ? 'Feedback' : 'Login'))
       return
     }
     if (key === 'about') {
@@ -152,7 +157,10 @@ export function UserScreen() {
       <AccountPanel>
         <Pressable
           disabled={signingOut}
-          onPress={() => navigation.navigate(isAuthenticated ? 'Profile' : 'Login')}
+          onPress={() => {
+            if (isAuthenticated) navigation.navigate('Profile')
+            else requireLegalConsent(() => navigation.navigate('Login'))
+          }}
           accessibilityRole="button"
           accessibilityLabel={isAuthenticated ? messages.personalProfile : messages.login}
           accessibilityHint={isAuthenticated ? undefined : authCopy.switchToRegister}
@@ -232,7 +240,10 @@ export function UserScreen() {
         ) : isAuthenticated ? (
           <ActionButton danger label={messages.signOut} onPress={confirmSignOut} />
         ) : (
-          <ActionButton label={messages.login} onPress={() => navigation.navigate('Login')} />
+          <ActionButton
+            label={messages.login}
+            onPress={() => requireLegalConsent(() => navigation.navigate('Login'))}
+          />
         )}
       </AccountAction>
       <WheelPicker

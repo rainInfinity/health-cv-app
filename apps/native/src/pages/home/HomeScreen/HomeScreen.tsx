@@ -9,6 +9,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { useTheme } from 'styled-components/native'
 
 import { useAuthState } from '@/app/auth/useAuthState'
+import { requireLegalConsent } from '@/app/legal'
 import type { HealthMetric, RootStackParamList } from '@/app/navigation/types'
 import { METRIC_ENTRIES, resolveMeasurementEntry } from '@/app/measurement/entry'
 import { measurementGuideSkipped } from '@/app/preferences'
@@ -66,7 +67,7 @@ export function HomeScreen() {
     latest.mode !== 'refreshing'
   const openMetric = (metric: Exclude<HealthMetric, 'faceHeartRate'>) => {
     if (!isAuthenticated) {
-      navigation.navigate('Login')
+      requireLegalConsent(() => navigation.navigate('Login'))
       return
     }
     navigation.navigate('ProductTabs', { screen: 'History', params: { metric, day: beijingToday(), requestId: `${Date.now()}` } })

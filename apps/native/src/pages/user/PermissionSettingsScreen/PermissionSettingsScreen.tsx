@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Circle, Path } from 'react-native-svg'
 import { useTheme } from 'styled-components/native'
 
+import { requireLegalConsent } from '@/app/legal'
 import type { RootStackParamList } from '@/app/navigation/types'
 import { permissionService } from '@/app/permissions'
 import type {
@@ -314,7 +315,11 @@ export function PermissionSettingsScreen() {
             {
               label: messages.requestNow,
               primary: true,
-              onPress: () => runRequest('camera', permissionService.requestCamera),
+              onPress: () => {
+                requireLegalConsent(() => {
+                  void runRequest('camera', permissionService.requestCamera)
+                })
+              },
             },
             {
               label: messages.openSystemSettings,
@@ -381,7 +386,11 @@ export function PermissionSettingsScreen() {
             {
               label: messages.requestNow,
               primary: true,
-              onPress: () => runRequest('notifications', permissionService.requestNotifications),
+              onPress: () => {
+                requireLegalConsent(() => {
+                  void runRequest('notifications', permissionService.requestNotifications)
+                })
+              },
             },
             {
               label: messages.openSystemSettings,
@@ -414,7 +423,11 @@ export function PermissionSettingsScreen() {
           {
             label: messages.enableNow,
             primary: true,
-            onPress: runBatteryOptimizationRequest,
+            onPress: () => {
+              requireLegalConsent(() => {
+                void runBatteryOptimizationRequest()
+              })
+            },
           },
           {
             label: messages.openSystemSettings,

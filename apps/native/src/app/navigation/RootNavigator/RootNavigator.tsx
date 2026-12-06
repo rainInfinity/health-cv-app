@@ -31,6 +31,8 @@ import { ProfileScreen } from '@/pages/user/ProfileScreen'
 import { navigationTheme } from '@/shared/theme/navigationTheme'
 import { useFeedback } from '@/shared/components/FeedbackHost'
 import { setUpdatesPresentationRoute } from '@/app/updates/presentation'
+import { legalConsentController } from '@/app/legal'
+import { LegalConsentHost } from '@/app/legal/LegalConsentHost'
 
 const Stack = createNativeStackNavigator<RootStackParamList>()
 
@@ -51,25 +53,30 @@ export function RootNavigator() {
   const previousRouteKey = useRef<string | undefined>(undefined)
   const { dismissModal } = useFeedback()
   const handleNavigationStateChange = () => {
-    const routeKey = navigationRef.getCurrentRoute()?.key
+    const currentRoute = navigationRef.getCurrentRoute()
+    const routeKey = currentRoute?.key
     if (previousRouteKey.current != null && routeKey != null && previousRouteKey.current !== routeKey) {
       dismissModal()
     }
     previousRouteKey.current = routeKey
-    setUpdatesPresentationRoute(navigationRef.getCurrentRoute()?.name)
+    setUpdatesPresentationRoute(currentRoute?.name)
+    legalConsentController.handleRouteChange(currentRoute?.name)
   }
 
   return (
-    <NavigationContainer
-      ref={navigationRef}
-      linking={appLinking}
-      theme={navigationTheme}
-      onReady={() => {
-        previousRouteKey.current = navigationRef.getCurrentRoute()?.key
-        setUpdatesPresentationRoute(navigationRef.getCurrentRoute()?.name)
-      }}
-      onStateChange={handleNavigationStateChange}
-    >
+    <>
+      <NavigationContainer
+        ref={navigationRef}
+        linking={appLinking}
+        theme={navigationTheme}
+        onReady={() => {
+          const currentRoute = navigationRef.getCurrentRoute()
+          previousRouteKey.current = currentRoute?.key
+          setUpdatesPresentationRoute(currentRoute?.name)
+          legalConsentController.handleRouteChange(currentRoute?.name)
+        }}
+        onStateChange={handleNavigationStateChange}
+      >
       <Stack.Navigator initialRouteName="Startup" screenOptions={{ headerShadowVisible: false, orientation: 'portrait' }}>
         <Stack.Screen
           name="Startup"
@@ -171,7 +178,9 @@ export function RootNavigator() {
           component={ProfileHealthScreen}
           options={{ headerShown: false }}
         />
-      </Stack.Navigator>
-    </NavigationContainer>
+        </Stack.Navigator>
+      </NavigationContainer>
+      <LegalConsentHost navigationRef={navigationRef} />
+    </>
   )
 }

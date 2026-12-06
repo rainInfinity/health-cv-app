@@ -5,6 +5,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import type { Rsp } from '@health-cv-app/cloud-client'
 import { appServices } from '../bootstrap'
 import { feedbackMessages } from '../i18n/feedbackMessages'
+import { ensureLegalConsent, hasAgreedLegalConsent } from '../legal'
 import type { MeasurementRouteParams, ProfileHealthGateTarget, RootStackParamList } from '../navigation/types'
 import { evaluateHealthProfileCompleteness } from '../profile/healthProfileCompleteness'
 import type { ProductMeasurementMethod } from './cloudPlan'
@@ -39,6 +40,10 @@ export function useMeasurementAccess(): (
     let releaseActivity: (() => void) | undefined
     const operation = (async () => {
       if (!focused.current) return false
+      if (!hasAgreedLegalConsent()) {
+        if (!await ensureLegalConsent()) return false
+        if (!focused.current) return false
+      }
       releaseActivity = updateActivities.begin('CAPTURE_PREPARING')
       if (!appServices) { showToast({ tone: 'error', message: '云端检测服务暂不可用，请稍后再试。' }); return false }
       const { auth, measurements, queries, queryClient } = appServices

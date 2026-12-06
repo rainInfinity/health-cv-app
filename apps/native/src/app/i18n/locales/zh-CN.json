@@ -860,7 +860,19 @@
     "logoutRemoteUnconfirmed": "本地账号已退出，但服务端撤销状态未确认",
     "logoutStorageFailed": "本地凭据未能删除，无法确认已完全退出",
     "logoutAcquisitionFailed": "账号已停止新的采集和同步，但无扰关闭失败，请返回检查并重试关闭",
-    "signOutError": "退出登录未完成，请重试"
+    "signOutError": "退出登录未完成，请重试",
+    "agreementPrefix": "我已阅读并同意",
+    "agreementConnector": "和",
+    "termsLink": "《用户协议》",
+    "privacyLink": "《隐私政策》",
+    "agreementCheckLabel": "同意《用户协议》和《隐私政策》",
+    "legalConfirmTitle": "用户协议与隐私政策",
+    "legalConfirmPrefix": "为保障您的合法权益，请阅读并同意",
+    "legalConfirmLoginSuffix": "后再继续登录。",
+    "legalConfirmRegisterSuffix": "后再继续注册。",
+    "legalConfirmLoginAction": "同意并登录",
+    "legalConfirmRegisterAction": "同意并注册",
+    "legalConfirmCancel": "取消"
   },
   "pages/permissions": {
     "title": "权限设置",
@@ -905,6 +917,7 @@
     "title": "关于",
     "backToUser": "返回我的",
     "backToAbout": "返回关于",
+    "back": "返回",
     "brandName": "心沐",
     "versionPill": "版本 {version}",
     "slogan": "关心每一次心动。",
@@ -963,5 +976,24 @@
     "error": "错误",
     "loading": "加载中",
     "information": "信息"
+  },
+  "app/legal": {
+    "title": "服务协议与隐私保护",
+    "leadPrefix": "欢迎使用心沐。在您开始使用前，请仔细阅读并充分理解",
+    "termsLink": "《用户协议》",
+    "leadConnector": "和",
+    "privacyLink": "《隐私政策》",
+    "leadSuffix": "。",
+    "pointPermissionTitle": "权限按需申请",
+    "pointPermissionBody": "摄像头、传感器、通知及后台运行权限仅在您主动使用对应检测或提醒功能时申请。",
+    "pointSecurityTitle": "健康数据与安全",
+    "pointSecurityBody": "健康资料与检测记录仅用于趋势分析与记录展示，采用加密传输与访问隔离，不会向第三方出售或共享。",
+    "pointDisclaimerTitle": "非医疗参考声明",
+    "pointDisclaimerBody": "血压估计、心率、呼吸率、血氧及糖尿病风险评估仅供日常健康管理参考，不构成医学诊断依据。",
+    "browseOnlyNote": "若选择仅浏览，您仍可查看应用基础界面；使用登录、检测及权限申请功能时可随时重新同意。",
+    "agreeAndContinue": "同意并继续",
+    "startupBrowseOnly": "暂不同意，仅浏览",
+    "gateBrowseOnly": "继续仅浏览",
+    "saveFailed": "协议同意状态未能保存在此设备，下次启动可能再次显示。"
   }
 }

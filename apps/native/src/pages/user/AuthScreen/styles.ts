@@ -1,6 +1,7 @@
 /** 定义认证页工具栏、品牌区域和表单布局。 */
 
 import styled from 'styled-components/native'
+import { AppText } from '@/shared/components/AppText'
 
 /** 将返回操作与模式切换对齐到同一工具栏。 */
 export const AuthToolbar = styled.View`
@@ -96,4 +97,47 @@ export const PasswordToggle = styled.Pressable`
   align-items: center;
   justify-content: center;
   border-radius: ${({ theme }) => theme.radius.md}px;
+`
+
+/** 登录与注册表单内主按钮上方的协议勾选行，左对齐排布。 */
+export const AuthAgreementRow = styled.View<{ $register: boolean }>`
+  flex-direction: row;
+  align-items: flex-start;
+  margin-top: ${({ $register }) => ($register ? 2 : 0)}px;
+`
+
+/** 保持 48 dp 原生触控目标，同时让 18 dp 圆形选框与输入框左沿和首行文案垂直对齐。 */
+export const AuthAgreementCheckbox = styled.Pressable`
+  width: ${({ theme }) => theme.icon.touchTarget}px;
+  height: ${({ theme }) => theme.icon.touchTarget}px;
+  margin-top: -14px;
+  margin-left: -15px;
+  margin-right: -7px;
+  margin-bottom: -14px;
+  align-items: center;
+  justify-content: center;
+`
+
+/** 左对齐协议勾选说明文字（12/20 dp，次要文字色）。 */
+export const AuthAgreementText = styled(AppText)`
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  font-size: ${({ theme }) => theme.typography.size.xs}px;
+  line-height: ${({ theme }) => theme.typography.lineHeight.sm}px;
+  color: ${({ theme }) => theme.colors.text.secondary};
+`
+
+/** 协议行与快捷确认弹窗内共用的深青协议链接文字，继承外层字号与行高。 */
+export const AuthAgreementLink = styled.Text`
+  color: ${({ theme }) => theme.colors.brand.action};
+  font-weight: ${({ theme }) => theme.typography.weight.medium};
+`
+
+/** 未勾选协议提交时快捷确认弹窗的居中说明正文。 */
+export const LegalConfirmCopy = styled(AppText)`
+  text-align: center;
+  font-size: ${({ theme }) => theme.typography.size.sm}px;
+  line-height: ${({ theme }) => theme.typography.lineHeight.md}px;
+  color: ${({ theme }) => theme.colors.text.secondary};
 `

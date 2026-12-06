@@ -33,6 +33,7 @@ const requiredKeys = {
   'pages/startup': ['brand', 'slogan', 'stepOneTitle', 'stepTwoTitle', 'skip', 'finish', 'saveFailed'],
   'pages/language-info': ['title', 'description', 'currentLanguage', 'simplifiedChinese', 'legacyPreference'],
   'shared/feedback': ['dismiss'],
+  'app/legal': ['title', 'termsLink', 'privacyLink', 'agreeAndContinue', 'startupBrowseOnly', 'gateBrowseOnly', 'saveFailed'],
 };
 
 function findMissingKeys(resources, requirements) {

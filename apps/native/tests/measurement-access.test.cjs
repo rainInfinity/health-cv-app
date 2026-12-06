@@ -16,6 +16,8 @@ const COMPLETE_PROFILE = {
 
 function harness({
   status = 'authenticated',
+  legalAgreed = true,
+  legalConsent = true,
   modelFails = false,
   profile = COMPLETE_PROFILE,
   profileFails = false,
@@ -63,6 +65,18 @@ function harness({
     if (request === '@react-navigation/native') return { useNavigation: () => ({ navigate: (name, params) => calls.push(['navigate', name, params]) }), useFocusEffect(callback) { cleanup = callback() } }
     if (request === '../bootstrap') return { appServices: services }
     if (request === '../i18n/feedbackMessages') return { feedbackMessages: { get: () => ({ dismiss: '关闭' }) } }
+    if (request === '../legal') {
+      let agreed = legalAgreed
+      return {
+        hasAgreedLegalConsent: () => agreed,
+        ensureLegalConsent: async () => {
+          calls.push(['legal'])
+          const ok = typeof legalConsent === 'function' ? await legalConsent() : legalConsent
+          if (ok) agreed = true
+          return ok
+        },
+      }
+    }
     if (request === '@/shared/components/FeedbackHost') return { useFeedback: () => ({ showToast(value) { notices.push(value) }, showModal(value) { modals.push(value) } }) }
     if (request === '@/app/updates/activity') return require(`${base}app/updates/activity.js`)
     if (request === '@/pages/user/profile/HealthProfileDialogContent') return { HealthProfileGateDialogContent: 'HealthProfileGateDialogContent' }
@@ -118,6 +132,18 @@ test('已登录且资料完整账号直接检查资料并进入统一目录，�
   assert.equal(await h.check('chest'), true)
   assert.equal(h.modals.length, 0)
   assert.deepEqual(h.calls, [['profile'], ['model', 'fingertip'], ['profile'], ['model', 'chest']])
+})
+
+test('未同意协议且点击继续仅浏览时，在认证与资料检查前直接阻断并不跳转登录', async () => {
+  const h = harness({ status: 'anonymous', legalAgreed: false, legalConsent: false })
+  assert.equal(await h.check('chest'), false)
+  assert.deepEqual(h.calls, [['legal']])
+  assert.equal(h.modals.length, 0)
+  assert.equal(h.notices.length, 0)
+
+  const agreedLater = harness({ status: 'anonymous', legalAgreed: false, legalConsent: true })
+  assert.equal(await agreedLater.check('chest'), false)
+  assert.deepEqual(agreedLater.calls, [['legal'], ['navigate', 'Login', undefined]])
 })
 
 test('健康资料未完善时阻断进入模型准备并弹出拦截弹窗，点击前往完善携带续接目标', async () => {
