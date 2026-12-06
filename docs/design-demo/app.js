@@ -29,6 +29,7 @@ import { mountBloodPressureResults, bloodPressureResultsForState } from './blood
 import { applyDataState } from './data-states.js';
 import { statePreviews, statePreviewRoute, statePreviewChildren } from './state-previews.js';
 import { updatePreviews, updateNavigationNode, mountUpdatePreview } from './update-preview.js';
+import { legalPreviewViews, renderLegalConsentDialog, renderAuthLegalConfirmDialog } from './legal-consent.js';
 
 const app = document.querySelector('#app');
 const sheet = document.querySelector('#sheet');
@@ -79,6 +80,12 @@ let disposeAccountSubpage;
 let checkUpdateTimer;
 /** 更新下载可在收起后继续演示，切页时释放独立计时与事件。 */
 let disposeUpdatePreview;
+/** 仅浏览模式下被协议弹窗拦截的待续接动作；关闭或切页时清空。 */
+let pendingLegalAction = null;
+/** 从协议弹窗或登录／注册页进入协议阅读页时的返回上下文。 */
+let legalReturnContext = null;
+/** 登录／注册页跳去阅读协议时临时保留的表单草稿。 */
+let pendingAuthDraft = null;
 /** 历史菜单及相邻指标入口共用同一组可见名称。 */
 const historyMetricOptions = ['血压', '心率', '呼吸率', '血氧饱和度', '糖尿病风险'].map((label, index) => ({ value: String(index), label }));
 
@@ -95,6 +102,8 @@ const state = {
   profile: initialProfile(),
   /** 本轮登录会话是否已展示过健康资料首次完善引导；退出或重置时复位。 */
   loginProfileGuideShown: false,
+  /** 是否已同意用户协议与隐私政策；默认已同意以免打断常规预览，选仅浏览后置为 false。 */
+  legalAgreed: true,
   /** 登录成功后切至首页时自动弹出一次资料完善引导。 */
   pendingLoginProfileGuide: false,
   /** 功能页无扰心率检测开关；仅当前标签页有效。 */
@@ -134,6 +143,7 @@ const stateViews = {
   'profile-health': { route: 'profile-health', loggedIn: true },
   ...statePreviews,
   ...updatePreviews,
+  ...legalPreviewViews,
 };
 
 /** 将原稿中的整行入口转换为原生按钮，提供键盘和读屏语义。 */
@@ -268,6 +278,39 @@ function startPassiveAction(enabled) {
   }, 1000);
 }
 
+/** 打开首次启动或仅浏览模式拦截的协议同意弹窗。 */
+function openLegalConsentDialog({ source = 'startup', onAgree = null } = {}) {
+  pendingLegalAction = onAgree;
+  openSheet('服务协议与隐私保护', renderLegalConsentDialog({ source }), {
+    confirmOnly: true,
+    layout: 'legal-consent',
+  });
+}
+
+/** 未同意协议时弹出拦截弹窗，同意后自动续接原动作。 */
+function requireLegalConsent(onAgree) {
+  if (state.legalAgreed) return onAgree();
+  openLegalConsentDialog({ source: 'gate', onAgree });
+}
+
+/** 打开登录或注册页未勾选协议时的快捷确认弹窗。 */
+function openAuthLegalConfirmDialog(mode = 'login') {
+  openSheet('用户协议与隐私政策', renderAuthLegalConfirmDialog(mode));
+}
+
+/** 读取当前登录或注册页的表单输入与勾选态，供阅读协议返回时恢复。 */
+function captureAuthDraft(mode) {
+  const form = app.querySelector(`#form-${mode}`);
+  if (!form) return null;
+  return {
+    mode,
+    username: form.querySelector(`#${mode}-username`)?.value ?? '',
+    password: form.querySelector(`#${mode}-password`)?.value ?? '',
+    confirm: mode === 'register' ? (form.querySelector('#register-confirm')?.value ?? '') : '',
+    agreed: Boolean(form.querySelector(`[data-auth-agreement="${mode}"]`)?.checked),
+  };
+}
+
 /** 打开无扰心率后台运行说明弹窗；精简为两按钮，确认后才进入等待并开启。 */
 function openPassiveConfirmation() {
   if (passiveConfirmation || pendingPassiveAction) return;
@@ -311,12 +354,28 @@ function openHealthProfileGateDialog(context, { isPreview = false } = {}) {
   });
 }
 
-/** 采用原生后台活动说明；开启前须先通过健康资料完善检查。 */
+/** 采用原生后台活动说明；开启前须先通过协议同意与健康资料完善检查。 */
 function requestPassivePreference(input) {
   const enabled = input.checked;
   syncPassivePreference();
   if (passiveConfirmation || pendingPassiveAction || enabled === state.passivePreference) return;
   if (!enabled) return startPassiveAction(false);
+  if (!state.legalAgreed) {
+    openLegalConsentDialog({
+      source: 'gate',
+      onAgree: () => {
+        if (!getHealthProfileCompleteness(state.profile).isComplete) {
+          openHealthProfileGateDialog({
+            returnRoute: 'functions',
+            target: { type: 'passive' },
+          });
+          return;
+        }
+        openPassiveConfirmation();
+      },
+    });
+    return;
+  }
   if (!getHealthProfileCompleteness(state.profile).isComplete) {
     openHealthProfileGateDialog({
       returnRoute: 'functions',
@@ -356,7 +415,9 @@ function openSheet(title, html, { confirmOnly = false, layout = 'default', onClo
     [{ transform: 'translateY(100%)' }, { transform: 'translateY(0)' }],
     { duration: 280, easing: 'cubic-bezier(.22,1,.36,1)' },
   );
-  (confirmOnly || isCustomHeaderDialog || isBottomSheet ? sheetContent.querySelector('button') : closeButton)?.focus();
+  (layout === 'legal-consent'
+    ? (sheetContent.querySelector('.cta') || sheetContent.querySelector('button'))
+    : (confirmOnly || isCustomHeaderDialog || isBottomSheet ? sheetContent.querySelector('button') : closeButton))?.focus();
 }
 
 /** 淡出完成后才隐藏弹层并恢复焦点；重新打开时取消旧的关闭动画。 */
@@ -423,12 +484,17 @@ function render() {
   const requested = location.hash.slice(1);
   const preview = Object.hasOwn(stateViews, requested) ? stateViews[requested] : null;
   activePreview = preview;
-  if (typeof preview?.loggedIn === 'boolean') state.user = preview.loggedIn ? state.user || state.profile.name || '小安' : '';
+  if (typeof preview?.loggedIn === 'boolean') {
+    state.user = preview.loggedIn ? state.user || state.profile.name || '小安' : '';
+    if (preview.loggedIn) state.legalAgreed = true;
+  }
+  if (preview?.legalOverlay === 'startup') state.legalAgreed = false;
   if ((requested.startsWith('measure-') || requested.endsWith('-measurement')) && activeRoute && !activeRoute.startsWith('measure-') && !activeRoute.endsWith('-measurement') && activeRoute !== 'fingertip-results' && activeRoute !== 'blood-pressure-results' && activeRoute !== 'profile-health') {
     measurementReturnRoute = activeRoute;
   }
   activeRoute = preview?.route || (Object.hasOwn(pages, requested) ? requested : 'home');
   if (activeRoute !== 'profile-health') profileHealthFlow = null;
+  if (activeRoute !== 'about-terms' && activeRoute !== 'about-privacy') legalReturnContext = null;
   if (preview || historyResultContext?.route !== activeRoute) historyResultContext = null;
   if (activeRoute === 'fingertip-results') state.fingertipCompleted = true;
   else if (activeRoute !== 'fingertip-measurement') state.fingertipCompleted = false;
@@ -449,6 +515,10 @@ function render() {
   });
   if (preview?.updateState) {
     document.querySelector('.demo-routes a[href="#home-logged-in"]').removeAttribute('aria-current');
+    document.querySelector(`.demo-routes a[href="#${requested}"]`)?.setAttribute('aria-current', 'page');
+  }
+  if (preview?.legalOverlay) {
+    document.querySelectorAll('.demo-routes a[aria-current]').forEach((link) => link.removeAttribute('aria-current'));
     document.querySelector(`.demo-routes a[href="#${requested}"]`)?.setAttribute('aria-current', 'page');
   }
   app.querySelectorAll('.phone > nav .navitem').forEach((item, index) => {
@@ -509,8 +579,17 @@ function render() {
     onCheckUpdate: triggerAboutUpdateCheck,
     toast,
   });
-  if (activeRoute === 'about-terms') mountAboutTermsPage(app);
-  if (activeRoute === 'about-privacy') mountAboutPrivacyPage(app);
+  if (activeRoute === 'about-terms' || activeRoute === 'about-privacy') {
+    if (activeRoute === 'about-terms') mountAboutTermsPage(app);
+    else mountAboutPrivacyPage(app);
+    if (legalReturnContext) {
+      const backButton = app.querySelector('.profile-topbar .guide-back');
+      if (backButton) {
+        backButton.dataset.action = 'legal-doc-back';
+        backButton.setAttribute('aria-label', '返回上一页');
+      }
+    }
+  }
   if (activeRoute === 'login' || activeRoute === 'register') bindAuth();
   if (activeRoute === 'home') disposeDataState = applyDataState(app, { page: 'home', state: preview?.dataState ?? 'success' });
   homeRefreshControl.hidden = activeRoute !== 'home';
@@ -559,7 +638,11 @@ function render() {
   } else pendingPreviewRetry = null;
   if (preview?.feedback) toast(preview.feedback.message, preview.feedback.tone, { showLabel: false });
   if (preview?.updateState) disposeUpdatePreview = mountUpdatePreview(preview.updateState, { openSheet, closeSheet, navigate, toast });
-  if (preview?.profileOverlay === 'guide') {
+  if (preview?.legalOverlay === 'startup') {
+    openLegalConsentDialog({ source: 'startup' });
+  } else if (preview?.legalOverlay === 'auth-confirm') {
+    openAuthLegalConfirmDialog('login');
+  } else if (preview?.profileOverlay === 'guide') {
     openHealthProfileGuideDialog({ isPreview: true });
   } else if (preview?.profileOverlay === 'gate') {
     openHealthProfileGateDialog({
@@ -838,6 +921,14 @@ function bindAuth() {
   app.querySelector('.auth-alternate button').dataset.action = register ? 'login-route' : 'register-route';
   app.querySelector('form').dataset.form = mode;
   if (!register && state.pendingUsername) app.querySelector('#login-username').value = state.pendingUsername;
+  if (pendingAuthDraft?.mode === mode) {
+    app.querySelector(`#${mode}-username`).value = pendingAuthDraft.username;
+    app.querySelector(`#${mode}-password`).value = pendingAuthDraft.password;
+    if (register) app.querySelector('#register-confirm').value = pendingAuthDraft.confirm;
+    const agreeInput = app.querySelector(`[data-auth-agreement="${mode}"]`);
+    if (agreeInput) agreeInput.checked = pendingAuthDraft.agreed;
+    pendingAuthDraft = null;
+  }
   app.querySelectorAll('[data-password]').forEach((button) => { button.dataset.action = 'toggle-password'; });
 }
 
@@ -935,7 +1026,7 @@ function promptMeasurement(kind) {
 
 /** 账户入口显式区分示例身份和真实认证。 */
 function accountSession() {
-  if (!state.user) return navigate('login');
+  if (!state.user) return requireLegalConsent(() => navigate('login'));
   openSheet('演示账户', `<p>当前演示用户名：${escapeHtml(state.user)}</p><p>本网站不验证真实账号，不签发令牌，也不保存密码。</p><button type="button" class="cta" data-action="login-route">切换演示账户</button>`);
 }
 
@@ -964,7 +1055,88 @@ function onClick(event) {
     return navigate(loadingRoute);
   }
   if (action === 'navigate') return navigate(control.dataset.route);
-  if (action === 'capture-entry') return captureEntry(control.dataset.measurement);
+  if (action === 'legal-open-doc') {
+    const docRoute = control.dataset.doc;
+    const isConsentSheet = sheet.open && sheet.dataset.layout === 'legal-consent';
+    const isAuthConfirmSheet = sheet.open && Boolean(sheetContent.querySelector('.auth-legal-confirm'));
+    const currentHash = location.hash.slice(1) || activeRoute || 'home';
+    const inAuthPage = activeRoute === 'login' || activeRoute === 'register';
+    const savedPending = isConsentSheet ? pendingLegalAction : null;
+    const source = isConsentSheet ? (sheetContent.querySelector('[data-legal-source]')?.dataset.legalSource || 'startup') : null;
+    legalReturnContext = {
+      route: currentHash,
+      reopen: isConsentSheet ? { kind: 'consent', source, onAgree: savedPending } : isAuthConfirmSheet ? { kind: 'auth-confirm', mode: activeRoute === 'register' ? 'register' : 'login' } : null,
+      authDraft: inAuthPage ? captureAuthDraft(activeRoute) : null,
+    };
+    pendingLegalAction = null;
+    return navigate(docRoute);
+  }
+  if (action === 'legal-doc-back') {
+    const ctx = legalReturnContext;
+    legalReturnContext = null;
+    if (!ctx) return navigate('about');
+    if (ctx.authDraft) pendingAuthDraft = ctx.authDraft;
+    if (ctx.reopen?.kind === 'consent' && ctx.route !== 'legal-consent') {
+      const { source, onAgree } = ctx.reopen;
+      pendingPostNavigateAction = () => openLegalConsentDialog({ source, onAgree });
+    } else if (ctx.reopen?.kind === 'auth-confirm' && ctx.route !== 'login-legal-confirm') {
+      const { mode } = ctx.reopen;
+      pendingPostNavigateAction = () => openAuthLegalConfirmDialog(mode);
+    }
+    return navigate(ctx.route);
+  }
+  if (action === 'legal-agree') {
+    const resume = pendingLegalAction;
+    pendingLegalAction = null;
+    state.legalAgreed = true;
+    const wasStartupPreview = location.hash === '#legal-consent';
+    closeSheet();
+    if (wasStartupPreview) {
+      activePreview = null;
+      history.replaceState(null, '', '#onboarding');
+      document.querySelectorAll('.demo-routes a[aria-current]').forEach((link) => link.removeAttribute('aria-current'));
+      document.querySelector('.demo-routes a[href="#onboarding"]')?.setAttribute('aria-current', 'page');
+      document.title = `${routes.onboarding} · 心沐设计演示`;
+    }
+    if (resume) resume();
+    return;
+  }
+  if (action === 'legal-browse-only') {
+    const source = control.dataset.legalSource;
+    pendingLegalAction = null;
+    state.legalAgreed = false;
+    if (source === 'startup') {
+      state.user = '';
+      return navigate('home-guest');
+    }
+    return closeSheet();
+  }
+  if (action === 'auth-legal-confirm') {
+    const mode = control.dataset.authMode === 'register' ? 'register' : 'login';
+    state.legalAgreed = true;
+    const agreeInput = app.querySelector(`[data-auth-agreement="${mode}"]`);
+    if (agreeInput) agreeInput.checked = true;
+    const wasConfirmPreview = location.hash === '#login-legal-confirm';
+    closeSheet();
+    if (wasConfirmPreview) {
+      activePreview = null;
+      history.replaceState(null, '', `#${mode}`);
+      document.querySelectorAll('.demo-routes a[aria-current]').forEach((link) => link.removeAttribute('aria-current'));
+      document.querySelector(`.demo-routes a[href="#${mode}"]`)?.setAttribute('aria-current', 'page');
+      document.title = `${routes[mode]} · 心沐设计演示`;
+    }
+    const form = app.querySelector(`#form-${mode}`);
+    if (!form) return;
+    const usernameVal = form.querySelector(`#${mode}-username`)?.value.trim();
+    const passwordVal = form.querySelector(`#${mode}-password`)?.value;
+    if (!usernameVal || !passwordVal) {
+      toast('已同意用户协议和隐私政策', 'success', { showLabel: false });
+      form.querySelector(`#${mode}-username`)?.focus();
+      return;
+    }
+    return submitAuth(form, mode);
+  }
+  if (action === 'capture-entry') return requireLegalConsent(() => captureEntry(control.dataset.measurement));
   if (action === 'measurement-back') return navigate(measurementReturnRoute);
   if (action === 'measurement-preview') return promptMeasurement(app.querySelector('[data-guide]').dataset.guide);
   if (action === 'measurement-confirm') {
@@ -1000,13 +1172,13 @@ function onClick(event) {
     Object.assign(state.history, { metricIndex: metric, period: '1', anchor }, periodRange('1', anchor));
     return navigate('trends');
   }
-  if (action === 'measurement') return measurement(metric);
+  if (action === 'measurement') return requireLegalConsent(() => measurement(metric));
   if (action === 'history-metric-step') {
     state.history.metricIndex += Number(control.dataset.offset);
     updateHistory(); return;
   }
   if (action === 'history-metric-menu') return historyMetricMenu();
-  if (action === 'history-quick-measure') return historyQuickMeasure();
+  if (action === 'history-quick-measure') return requireLegalConsent(() => historyQuickMeasure());
   if (action === 'history-dates') return historyDateForm();
   if (action === 'history-period') {
     const period = control.dataset.period;
@@ -1074,8 +1246,8 @@ function onClick(event) {
     control.setAttribute('aria-label', `${visible ? '隐藏' : '显示'}${input.id.includes('confirm') ? '确认' : ''}密码`);
     return;
   }
-  if (action === 'login-route') return navigate('login');
-  if (action === 'register-route') return navigate('register');
+  if (action === 'login-route') return requireLegalConsent(() => navigate('login'));
+  if (action === 'register-route') return requireLegalConsent(() => navigate('register'));
   if (action === 'account-route') return navigate('account');
   if (action === 'home-route') return navigate('home');
   if (action === 'welcome-route') return navigate('welcome');
@@ -1122,15 +1294,17 @@ function onClick(event) {
     closeSheet,
     toast,
   });
-  if (action === 'feedback-route') return navigate('feedback');
+  if (action === 'feedback-route') return requireLegalConsent(() => navigate('feedback'));
   if (action === 'about-route') return navigate('about');
   if (action === 'about-terms-route') return navigate('about-terms');
   if (action === 'about-privacy-route') return navigate('about-privacy');
   if (action === 'enable-background-permission') {
-    state.backgroundPermissionEnabled = true;
-    closeSheet();
-    app.dispatchEvent(new CustomEvent('permission-settings-sync'));
-    return toast('已开启忽略电池优化', 'success', { showLabel: false });
+    return requireLegalConsent(() => {
+      state.backgroundPermissionEnabled = true;
+      closeSheet();
+      app.dispatchEvent(new CustomEvent('permission-settings-sync'));
+      toast('已开启忽略电池优化', 'success', { showLabel: false });
+    });
   }
   if (action === 'open-system-settings-notice') {
     closeSheet();
@@ -1151,10 +1325,14 @@ function onClick(event) {
     cancelPassiveAction();
     state.user = ''; state.pendingUsername = ''; state.avatar = 'default'; state.customAvatar = null; state.customAvatarSource = null; state.passwordUpdated = false; state.profile = initialProfile();
     state.loginProfileGuideShown = false;
+    state.legalAgreed = true;
     state.pendingLoginProfileGuide = false;
     profileHealthFlow = null;
     pendingGateContext = null;
     pendingPostNavigateAction = null;
+    pendingLegalAction = null;
+    legalReturnContext = null;
+    pendingAuthDraft = null;
     state.passivePreference = false;
     state.backgroundPermissionEnabled = false;
     state.language = 'zh-CN'; state.feedbackDraft = { category: 'suggestion', contact: '', content: '' }; state.feedbackHistory = initialFeedbackHistory();
@@ -1190,6 +1368,12 @@ function submitAuth(form, mode) {
     invalidInput.focus(); return;
   }
   error.hidden = true;
+  const agreeInput = form.querySelector(`[data-auth-agreement="${mode}"]`);
+  if (agreeInput && !agreeInput.checked) {
+    openAuthLegalConfirmDialog(mode);
+    return;
+  }
+  state.legalAgreed = true;
   startAuthAction(form.querySelector('[type="submit"]'), mode === 'register' ? '注册中…' : '登录中…', mode === 'register' ? '正在注册…' : '正在登录…', () => {
     if (mode === 'register') {
       registeredNames.add(name); state.pendingUsername = name;
@@ -1341,7 +1525,7 @@ const navigationGroups = [
   { label: '主界面', children: ['home', 'functions', 'trends', 'account'] },
   { label: '账户', children: ['login', 'register'] },
   { label: '启动展示', children: ['desktop', 'welcome', 'update'] },
-  { label: '首次体验', children: ['onboarding', 'privacy'] },
+  { label: '首次体验', children: ['legal-consent', 'onboarding', 'privacy'] },
 ];
 /** 功能说明与业务入口共用路由，侧栏标签独立于页面标题。 */
 const functionPreviewRoutes = [
@@ -1361,6 +1545,8 @@ function measurementPreviewNode({ route, label, measurement }) {
 /** 主页面的成功入口保留在原层级，状态预览与原有账户、功能分支分开组合。 */
 function pageNavigationNode(route) {
   if (route === 'update') return updateNavigationNode();
+  if (route === 'legal-consent') return '<li><a href="#legal-consent">协议弹窗</a></li>';
+  if (route === 'login') return `<li><a href="#login">${routes.login}</a><ul class="demo-derived-views"><li><a href="#login-legal-confirm" aria-label="登录，未勾选确认">未勾选确认</a></li></ul></li>`;
   if (route === 'home') return `<li><a href="#home-logged-in">${routes.home}</a>${statePreviewChildren(route, '<li><a href="#home-guest" aria-label="健康，未登录">未登录</a></li><li><a href="#home-profile-guide" aria-label="健康，完善引导">完善引导</a></li>')}</li>`;
   if (route === 'trends') return `<li><a href="#trends">${routes.trends}</a>${statePreviewChildren(route)}</li>`;
   if (route === 'functions') return `<li><a href="#functions">${routes.functions}</a><ul class="demo-function-views">${functionPreviewRoutes.map(measurementPreviewNode).join('')}<li><a href="#functions-profile-gate" aria-label="功能，检测前拦截">检测前拦截</a></li></ul></li>`;

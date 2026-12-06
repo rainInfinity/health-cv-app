@@ -7,6 +7,7 @@ import { bloodPressureResultsPage } from './blood-pressure-results.js';
 import { profilePage, profileAccountPage, profileHealthPage } from './profile.js';
 import { permissionSettingsPage, feedbackPage, aboutPage, aboutTermsPage, aboutPrivacyPage } from './account-pages.js';
 import { historyRecordsPage } from './history-records.js';
+import { renderAuthAgreementField } from './legal-consent.js';
 
 /** 登录和注册共享品牌组合，避免标志、名称或 Slogan 出现差异。 */
 const authBrand = `
@@ -597,6 +598,7 @@ ${authBrand}
 </div>
 <p class="auth-error" id="error-login" role="alert" hidden>
 </p>
+${renderAuthAgreementField('login')}
 <button class="auth-primary" type="submit">登录 <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <path d="M5 12h14m-6-6 6 6-6 6"/>
 </svg>
@@ -675,6 +677,7 @@ ${authBrand}
 </div>
 <p class="auth-error" id="error-register" role="alert" hidden>
 </p>
+${renderAuthAgreementField('register')}
 <button class="auth-primary" type="submit">创建账户 <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <path d="M5 12h14m-6-6 6 6-6 6"/>
 </svg>

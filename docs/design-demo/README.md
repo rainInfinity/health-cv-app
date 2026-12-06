@@ -50,6 +50,7 @@ node docs/design-demo/server.mjs 4174
 | 开屏 | `#welcome` | 品牌启动展示，不自动跳转 |
 | 功能引导 | `#onboarding` | 首次体验第一步：功能介绍 |
 | 授权引导 | `#privacy` | 首次体验第二步：权限说明，不申请系统权限 |
+| 协议弹窗 | `#legal-consent` | 功能引导首屏背景上的首次启动服务协议与隐私政策同意弹窗及仅浏览模式演示 |
 | 更新弹窗 | `#update` | 首页背景上的统一强制更新弹窗（热更新与原生安装包更新）演示 |
 
 `#home-guest`、`#home-logged-in`、`#account-guest`、`#account-logged-in` 可直接预览对应状态，刷新深链会恢复指定演示状态。普通首页、账户页及底部导航共用当前登录状态。未知路由回到首页。
@@ -63,6 +64,7 @@ node docs/design-demo/server.mjs 4174
 | --- | --- | --- |
 | 首页 | `#home-{loading,empty,failed,refreshing,refresh-failed,profile-guide}` | 首次骨架、空数据、按原内容尺寸旋转刷新、失败 Toast 及登录后健康资料完善引导弹窗 |
 | 功能 | `#functions-profile-gate` | 功能页顶部资料未完善引导条及检测前健康资料拦截弹窗 |
+| 登录 | `#login-legal-confirm` | 登录表单未勾选协议直接提交时的快捷确认弹窗 |
 | 趋势 | `#trends-{loading,empty,failed}` | 首次和刷新共用全高加载区，失败共用页面重取；纯文字空态及文字箭头操作，不使用 Toast |
 | 指尖检测 | `#fingertip-measurement-{success,waiting,partial,partial-quality,failed,failed-quality,query-failed,task-failed}` | 完成、等待 Toast、部分结果、检测失败、结果获取失败和任务创建失败 |
 | 血压检测 | `#blood-pressure-measurement-{success,waiting,failed,failed-quality,query-failed,task-failed}` | 同一结果语义，血压双读数不拆成部分成功 |
@@ -90,6 +92,10 @@ node docs/design-demo/server.mjs 4174
 - 浏览器前进／后退可切页；历史指标使用底部单选菜单，同时保留左右相邻指标名称的直接切换。
 - 桌面图标进入开屏并停留；开屏只有标志、名称与 Slogan，无按钮或定时跳转。首次引导从侧栏、设置或 `#onboarding` 独立进入，按“功能引导 → 授权引导 → 首页”流转；功能引导可跳过，授权引导可返回。两步均保留明确进度和可访问按钮，不展示虚构读数、不提供权限开关。
 - 手机内可从“我的 → 右上角设置”查看启动页、重看功能引导或重置演示，三个入口相互独立。
+
+### 用户协议与隐私政策弹窗
+
+侧栏「首次体验 → 协议弹窗（`#legal-consent`）」以功能引导首屏（`#onboarding`）为背景展示首次启动协议弹窗（隐藏关闭按钮，禁用遮罩与 `Esc` 关闭）。正文提供可点击跳转的《用户协议》《隐私政策》链接与权限按需申请、健康数据安全、非医疗参考三项核心要点，点击阅读后按左上角返回自动恢复原弹窗与表单输入；点击「同意并继续」收起弹窗并原地继续两步引导；点击「暂不同意，仅浏览」进入未登录首页的仅浏览模式，可自由查看基础页面与协议页，触发登录、检测、无扰开关、意见反馈或权限页「立即开启」时重新弹出协议弹窗并在同意后自动续接。登录（`#login`）与注册（`#register`）页在主按钮上方提供默认未勾选的协议勾选区，基础字段校验通过但未勾选时弹出快捷确认弹窗（侧栏「账户 → 登录 → 未勾选确认（`#login-legal-confirm`）」），点击「同意并登录／注册」自动勾选并继续提交。
 
 ### 更新弹窗
 
