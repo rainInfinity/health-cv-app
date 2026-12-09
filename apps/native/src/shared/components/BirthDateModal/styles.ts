@@ -62,12 +62,25 @@ export const TextButton = styled.Pressable<{ $disabled?: boolean }>`
 `
 
 export const CalendarGrid = styled.View`
+  width: 100%;
+`
+
+/** 显式单行容器，避免 flex-wrap 与百分比宽度在 Yoga 单精度浮点下触发末列折行。 */
+export const CalendarRow = styled.View`
   flex-direction: row;
-  flex-wrap: wrap;
+  width: 100%;
+`
+
+export const CalendarWeekdayCell = styled.View`
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  padding-vertical: 8px;
 `
 
 export const CalendarCell = styled.Pressable<{ $disabled?: boolean }>`
-  width: 14.285714%;
+  flex: 1;
+  min-width: 0;
   min-height: ${({ theme }) => theme.icon.touchTarget}px;
   padding: 4px;
   align-items: center;
@@ -99,7 +112,8 @@ export const CalendarHighlight = styled.View<{ $selected: boolean; $day?: boolea
 `
 
 export const CalendarOption = styled.Pressable<{ $disabled?: boolean }>`
-  width: 33.333333%;
+  flex: 1;
+  min-width: 0;
   min-height: ${({ theme }) => theme.icon.touchTarget}px;
   align-items: center;
   justify-content: center;

@@ -16,12 +16,23 @@ import {
   CalendarGrid,
   CalendarHighlight,
   CalendarOption,
+  CalendarRow,
+  CalendarWeekdayCell,
   Row,
   Scrim,
   Sheet,
   SheetHeader,
   TextButton,
 } from './styles'
+
+/** 将扁平网格项按固定列数切分为显式行数组。 */
+function chunkRows<T>(items: readonly T[], columns: number): T[][] {
+  const rows: T[][] = []
+  for (let start = 0; start < items.length; start += columns) {
+    rows.push(items.slice(start, start + columns))
+  }
+  return rows
+}
 
 /** 日期区间选择弹窗属性。 */
 export interface HistoryDateModalProps {
@@ -180,78 +191,90 @@ export function HistoryDateModal({ visible, range, onCancel, onConfirm }: Histor
             </Row>
             {calendarMode === 'day' ? (
               <CalendarGrid>
-                {messages.weekdays.split(',').map((weekday: string) => (
-                  <View key={weekday} style={{ width: '14.285714%', alignItems: 'center', paddingVertical: 8 }}>
-                    <AppText variant="caption" tone="secondary">{weekday}</AppText>
-                  </View>
-                ))}
-                {calendarMonthCells(month).map((date, index) => (
-                  <CalendarCell
-                    key={date ?? `empty-${index}`}
-                    disabled={date === null}
-                    accessibilityRole="button"
-                    accessibilityLabel={date ?? undefined}
-                    accessibilityState={{ selected: date !== null && (date === draft.from || date === draft.to) }}
-                    onPress={() => {
-                      if (!date) return
-                      setDraft((current) => ({ ...current, [calendarField]: date }))
-                      setDateSelected(true)
-                      setDateError(false)
-                      if (calendarField === 'from') setCalendarField('to')
-                    }}
-                  >
-                    <CalendarHighlight
-                      $day
-                      pointerEvents="none"
-                      $selected={date !== null && (date === draft.from || date === draft.to)}
-                      $inside={date !== null && date > draft.from && date < draft.to}
-                    >
-                      <AppText
-                        variant="label"
-                        style={{
-                          color:
-                            date === draft.from || date === draft.to
-                              ? theme.colors.surface.default
-                              : theme.colors.text.primary,
+                <CalendarRow>
+                  {messages.weekdays.split(',').map((weekday: string) => (
+                    <CalendarWeekdayCell key={weekday}>
+                      <AppText variant="caption" tone="secondary">{weekday}</AppText>
+                    </CalendarWeekdayCell>
+                  ))}
+                </CalendarRow>
+                {chunkRows(calendarMonthCells(month), 7).map((week, rowIndex) => (
+                  <CalendarRow key={`week-${rowIndex}`}>
+                    {week.map((date, colIndex) => (
+                      <CalendarCell
+                        key={date ?? `empty-${rowIndex}-${colIndex}`}
+                        disabled={date === null}
+                        accessibilityRole="button"
+                        accessibilityLabel={date ?? undefined}
+                        accessibilityState={{ selected: date !== null && (date === draft.from || date === draft.to) }}
+                        onPress={() => {
+                          if (!date) return
+                          setDraft((current) => ({ ...current, [calendarField]: date }))
+                          setDateSelected(true)
+                          setDateError(false)
+                          if (calendarField === 'from') setCalendarField('to')
                         }}
                       >
-                        {date ? Number(date.slice(-2)) : ''}
-                      </AppText>
-                    </CalendarHighlight>
-                  </CalendarCell>
+                        <CalendarHighlight
+                          $day
+                          pointerEvents="none"
+                          $selected={date !== null && (date === draft.from || date === draft.to)}
+                          $inside={date !== null && date > draft.from && date < draft.to}
+                        >
+                          <AppText
+                            variant="label"
+                            style={{
+                              color:
+                                date === draft.from || date === draft.to
+                                  ? theme.colors.surface.default
+                                  : theme.colors.text.primary,
+                            }}
+                          >
+                            {date ? Number(date.slice(-2)) : ''}
+                          </AppText>
+                        </CalendarHighlight>
+                      </CalendarCell>
+                    ))}
+                  </CalendarRow>
                 ))}
               </CalendarGrid>
             ) : (
               <CalendarGrid>
-                {Array.from({ length: 12 }, (_, index) => {
-                  const value = calendarMode === 'year' ? yearPage + index : index + 1
-                  const selected = value === Number(calendarMode === 'year' ? month.slice(0, 4) : month.slice(5))
-                  return (
-                    <CalendarOption
-                      key={value}
-                      onPress={() => {
-                        setMonth(
-                          calendarMode === 'year'
-                            ? `${value}${month.slice(4)}`
-                            : `${month.slice(0, 4)}-${String(value).padStart(2, '0')}`,
-                        )
-                        setCalendarMode(calendarMode === 'year' ? 'month' : 'day')
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${value}${calendarMode === 'year' ? '年' : '月'}`}
-                      accessibilityState={{ selected }}
-                    >
-                      <CalendarHighlight pointerEvents="none" $selected={false} $inside={selected} />
-                      <AppText
-                        variant="label"
-                        style={{ color: selected ? theme.colors.brand.action : theme.colors.text.primary }}
-                      >
-                        {value}
-                        {calendarMode === 'month' ? '月' : ''}
-                      </AppText>
-                    </CalendarOption>
-                  )
-                })}
+                {chunkRows(
+                  Array.from({ length: 12 }, (_, index) => (calendarMode === 'year' ? yearPage + index : index + 1)),
+                  3,
+                ).map((optionRow, rowIndex) => (
+                  <CalendarRow key={`option-row-${rowIndex}`}>
+                    {optionRow.map((value) => {
+                      const selected = value === Number(calendarMode === 'year' ? month.slice(0, 4) : month.slice(5))
+                      return (
+                        <CalendarOption
+                          key={value}
+                          onPress={() => {
+                            setMonth(
+                              calendarMode === 'year'
+                                ? `${value}${month.slice(4)}`
+                                : `${month.slice(0, 4)}-${String(value).padStart(2, '0')}`,
+                            )
+                            setCalendarMode(calendarMode === 'year' ? 'month' : 'day')
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${value}${calendarMode === 'year' ? '年' : '月'}`}
+                          accessibilityState={{ selected }}
+                        >
+                          <CalendarHighlight pointerEvents="none" $selected={false} $inside={selected} />
+                          <AppText
+                            variant="label"
+                            style={{ color: selected ? theme.colors.brand.action : theme.colors.text.primary }}
+                          >
+                            {value}
+                            {calendarMode === 'month' ? '月' : ''}
+                          </AppText>
+                        </CalendarOption>
+                      )
+                    })}
+                  </CalendarRow>
+                ))}
               </CalendarGrid>
             )}
             {dateError && (
