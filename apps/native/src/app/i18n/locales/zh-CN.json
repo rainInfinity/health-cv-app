@@ -628,7 +628,7 @@
     "dataPrivacy": "你的健康数据，由你掌握",
     "signOut": "退出登录",
     "signOutTitle": "退出登录",
-    "signOutMessage": "退出后，健康页面将恢复为空状态。",
+    "signOutMessage": "确定要退出当前账号吗？退出后需要重新登录才能查看健康记录与进行检测。",
     "cancel": "取消",
     "confirmSignOut": "退出",
     "notOpenTitle": "暂未开放",
