@@ -1312,14 +1312,24 @@ function onClick(event) {
   }
   if (action === 'account-session') return accountSession();
   if (action === 'settings') return settings();
-  if (action === 'logout-demo') return startAuthAction(control, '退出中…', '正在退出登录…', () => {
-    state.user = '';
-    state.loginProfileGuideShown = false;
-    state.pendingLoginProfileGuide = false;
-    profileHealthFlow = null;
-    pendingGateContext = null;
-    navigate('account'); toast('已退出演示账户', 'success');
-  });
+  if (action === 'logout-demo') {
+    if (pendingAuthAction || !state.user) return;
+    return openSheet('退出登录', '<p>确定要退出当前账号吗？退出后需要重新登录才能查看健康记录与进行检测。</p><button type="button" class="cta account-logout" data-action="confirm-logout">退出</button><button type="button" class="sheet-secondary" data-action="close-sheet">取消</button>');
+  }
+  if (action === 'confirm-logout') {
+    if (pendingAuthAction || !state.user) return;
+    const logoutButton = app.querySelector('.account-logout');
+    closeSheet();
+    if (!logoutButton) return;
+    return startAuthAction(logoutButton, '退出中…', '正在退出登录…', () => {
+      state.user = '';
+      state.loginProfileGuideShown = false;
+      state.pendingLoginProfileGuide = false;
+      profileHealthFlow = null;
+      pendingGateContext = null;
+      navigate('account'); toast('已退出演示账户', 'success');
+    });
+  }
   if (action === 'reset-demo') return openSheet('重置演示', '<p>清除当前标签页中的演示账户、资料、偏好和筛选条件。不会影响真实 App 或本地采集文件。</p><button type="button" class="cta" data-action="confirm-reset">确认重置</button>');
   if (action === 'confirm-reset') {
     cancelPassiveAction();
