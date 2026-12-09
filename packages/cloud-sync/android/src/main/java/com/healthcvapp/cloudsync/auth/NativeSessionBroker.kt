@@ -14,6 +14,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionPool
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -35,16 +36,20 @@ import kotlin.coroutines.resumeWithException
 class NativeSessionBroker internal constructor(
   context: Context,
   private val storage: CredentialStore = NativeCredentialStore(context),
-  private val http: OkHttpClient = OkHttpClient.Builder()
+  internal val http: OkHttpClient = OkHttpClient.Builder()
     .connectTimeout(30, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
     .callTimeout(45, TimeUnit.SECONDS).retryOnConnectionFailure(false)
+    .connectionPool(ConnectionPool(0, 1, TimeUnit.MILLISECONDS))
     .followRedirects(false).followSslRedirects(false).build(),
   private val revokeAcquisition: () -> Unit = { RPPGProductAccess.revoke(context) },
   private val closeAcquisition: suspend () -> Unit = { RPPGProductAccess.close(context) },
   private val acquireBusiness: () -> AutoCloseable? = { RPPGUpdateGate.tryAcquireBusiness() },
 ) {
-  // 只读请求允许 OkHttp 恢复失效连接；创建、上传、提交和令牌轮换仍禁止传输重放。
-  private val readHttp = http.newBuilder().retryOnConnectionFailure(true).build()
+  // 只读请求允许 OkHttp 恢复失效连接并使用独立短保活连接池；写请求与令牌轮换禁止空闲复用与传输重放。
+  internal val readHttp = http.newBuilder()
+    .connectionPool(ConnectionPool(5, 3, TimeUnit.SECONDS))
+    .retryOnConnectionFailure(true)
+    .build()
   private val context = context.applicationContext
   private val preferences = context.getSharedPreferences("cloud-session-control", Context.MODE_PRIVATE)
   private val lock = Any()

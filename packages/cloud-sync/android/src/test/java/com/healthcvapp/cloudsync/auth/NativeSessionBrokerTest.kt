@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.mockwebserver.Dispatcher
@@ -296,5 +297,111 @@ class NativeSessionBrokerTest {
     assertEquals(listOf("revoke", "cancel-sync", "close"), events.filter { it in listOf("revoke", "cancel-sync", "close") })
     assertNull(store.read(scopeKey())!!.optJSONObject("tokens"))
     assertTrue(store.read(scopeKey())!!.getBoolean("revoked"))
+  }
+
+  /** 默认客户端隔离写/读连接池，且登录、刷新、登出等写请求不复用空闲连接。 */
+  @Test fun defaultClientsIsolateConnectionPoolsAndNeverReuseIdleConnectionsForWrites() = runBlocking {
+    val defaultBroker = NativeSessionBroker(
+      context,
+      store,
+      revokeAcquisition = { events.add("revoke") },
+      closeAcquisition = { events.add("close") },
+      acquireBusiness = { events.add("gate"); AutoCloseable { events.add("release") } },
+    )
+    assertNotSame(defaultBroker.http.connectionPool, defaultBroker.readHttp.connectionPool)
+    assertFalse(defaultBroker.http.retryOnConnectionFailure)
+    assertTrue(defaultBroker.readHttp.retryOnConnectionFailure)
+    assertEquals(0, readPoolIntField(defaultBroker.http.connectionPool, "maxIdleConnections"))
+    assertEquals(5, readPoolIntField(defaultBroker.readHttp.connectionPool, "maxIdleConnections"))
+    assertEquals(TimeUnit.SECONDS.toNanos(3), readPoolLongField(defaultBroker.readHttp.connectionPool, "keepAliveDurationNs"))
+
+    server.enqueue(ok(tokens("access-1", "refresh-1")))
+    server.enqueue(ok(account()))
+    server.enqueue(ok(JSONObject().put("items", org.json.JSONArray())))
+    server.enqueue(ok(tokens("access-2", "refresh-2")))
+    server.enqueue(ok(null))
+
+    defaultBroker.configure(server.url("/").toString().trimEnd('/'), "android-cn")
+    store.entries[scopeKey()] = JSONObject().put("takenOver", true).put("migrationComplete", true).toString()
+
+    success(defaultBroker.command("login", JSONObject().put("username", "u").put("password", "p")))
+    val loginReq = server.takeRequest(3, TimeUnit.SECONDS)!!
+    val meReq = server.takeRequest(3, TimeUnit.SECONDS)!!
+    assertEquals(0, loginReq.sequenceNumber)
+    assertEquals(0, meReq.sequenceNumber)
+    assertEquals(0, defaultBroker.http.connectionPool.idleConnectionCount())
+
+    // 只读客户端连续请求可复用自身独立短保活连接池，不向写客户端泄漏空闲连接。
+    val owner = defaultBroker.snapshot().getLong("userId")
+    defaultBroker.execute(Request.Builder().url(server.url("/api/v1/android-cn/models")).build(), owner).use {
+      assertEquals(200, it.code)
+    }
+    val readReq = server.takeRequest(3, TimeUnit.SECONDS)!!
+    assertEquals(1, readReq.sequenceNumber)
+    assertEquals(0, defaultBroker.http.connectionPool.idleConnectionCount())
+
+    // 刷新与登出均新建连接（sequenceNumber == 0），不复用只读池中的空闲连接。
+    val snapshot = defaultBroker.snapshot()
+    success(defaultBroker.command("refresh", JSONObject()
+      .put("generation", snapshot.getLong("generation"))
+      .put("credentialVersion", snapshot.getLong("credentialVersion"))))
+    val refreshReq = server.takeRequest(3, TimeUnit.SECONDS)!!
+    assertEquals(0, refreshReq.sequenceNumber)
+    assertEquals(0, defaultBroker.http.connectionPool.idleConnectionCount())
+
+    success(defaultBroker.command("logout", JSONObject()))
+    val logoutReq = server.takeRequest(3, TimeUnit.SECONDS)!!
+    assertEquals(0, logoutReq.sequenceNumber)
+    assertEquals(0, defaultBroker.http.connectionPool.idleConnectionCount())
+  }
+
+  /** 服务端主动关闭空闲连接后，默认写客户端执行刷新与重新登录不会触发网络失败或误入 refresh-indeterminate。 */
+  @Test fun refreshAndReloginSucceedWhenServerClosesIdleConnections() = runBlocking {
+    val defaultBroker = NativeSessionBroker(
+      context,
+      store,
+      revokeAcquisition = { events.add("revoke") },
+      closeAcquisition = { events.add("close") },
+      acquireBusiness = { events.add("gate"); AutoCloseable { events.add("release") } },
+    )
+    defaultBroker.configure(server.url("/").toString().trimEnd('/'), "android-cn")
+    seed()
+    server.enqueue(ok(account()).setSocketPolicy(SocketPolicy.DISCONNECT_AT_END))
+    server.enqueue(ok(tokens("fresh-access", "fresh-refresh")).setSocketPolicy(SocketPolicy.DISCONNECT_AT_END))
+    server.enqueue(ok(null).setSocketPolicy(SocketPolicy.DISCONNECT_AT_END))
+    server.enqueue(ok(tokens("relogin-access", "relogin-refresh")).setSocketPolicy(SocketPolicy.DISCONNECT_AT_END))
+    server.enqueue(ok(account()).setSocketPolicy(SocketPolicy.DISCONNECT_AT_END))
+
+    success(defaultBroker.command("restore", JSONObject()))
+    val snapshot = defaultBroker.snapshot()
+    val refreshed = success(defaultBroker.command("refresh", JSONObject()
+      .put("generation", snapshot.getLong("generation"))
+      .put("credentialVersion", snapshot.getLong("credentialVersion"))))
+    assertEquals("fresh-access", refreshed.getJSONObject("data").getString("accessToken"))
+    assertFalse(defaultBroker.snapshot().has("reason"))
+
+    success(defaultBroker.command("logout", JSONObject()))
+    success(defaultBroker.command("login", JSONObject().put("username", "u").put("password", "p")))
+    assertEquals("authenticated", defaultBroker.snapshot().getString("status"))
+  }
+
+  private fun readPoolDelegate(pool: ConnectionPool): Any {
+    val field = ConnectionPool::class.java.getDeclaredField("delegate")
+    field.isAccessible = true
+    return field.get(pool)!!
+  }
+
+  private fun readPoolIntField(pool: ConnectionPool, name: String): Int {
+    val delegate = readPoolDelegate(pool)
+    val field = delegate.javaClass.getDeclaredField(name)
+    field.isAccessible = true
+    return field.getInt(delegate)
+  }
+
+  private fun readPoolLongField(pool: ConnectionPool, name: String): Long {
+    val delegate = readPoolDelegate(pool)
+    val field = delegate.javaClass.getDeclaredField(name)
+    field.isAccessible = true
+    return field.getLong(delegate)
   }
 }
