@@ -8,11 +8,11 @@ import { formatRiskLevel } from './data.js';
 const result = {
   /** 检测时间固定，不随预览时间漂移。 */
   time: '2026年10月31日 08:30',
-  /** 三项生命体征的固定读数、各自算法的信号质量分及解读；参考区间不驱动前端分级。 */
+  /** 三项生命体征的固定读数、各自算法的信号质量分及解读；参考区间仅用于健康管理展示分级。 */
   vitals: [
-    { key: 'heart', label: '心率', value: 72, unit: '次/分', qualityScore: 92, reference: '60–100 次/分', status: '静息范围内', text: '心率反映每分钟心脏跳动的次数。本次静息心率处于常见成人参考范围。', advice: '建议在相近时间、安静休息后测量，结合多次记录观察变化。' },
-    { key: 'breath', label: '呼吸率', value: 16, unit: '次/分', qualityScore: 86, reference: '12–20 次/分', status: '静息范围内', text: '呼吸率反映每分钟呼吸的次数。本次结果处于常见成人静息参考范围。', advice: '保持自然呼吸即可，不需要刻意深呼吸或憋气。' },
-    { key: 'oxygen', label: '血氧饱和度', value: 98, unit: '%', qualityScore: 96, reference: '95–100%', status: '参考范围内', text: '血氧饱和度反映血液中血红蛋白与氧结合的比例。本次估计结果处于常见参考范围。', advice: '手指温度、移动和按压力度可能影响读数；如有不适，不应仅凭本次结果判断。' },
+    { key: 'heart', label: '心率', value: 72, unit: '次/分', qualityScore: 92, reference: '60–100 次/分', status: '静息范围内', statusTone: 'normal', text: '心率反映每分钟心脏跳动的次数。本次静息心率处于常见成人参考范围。', advice: '建议在相近时间、安静休息后测量，结合多次记录观察变化。' },
+    { key: 'breath', label: '呼吸率', value: 16, unit: '次/分', qualityScore: 86, reference: '12–20 次/分', status: '静息范围内', statusTone: 'normal', text: '呼吸率反映每分钟呼吸的次数。本次结果处于常见成人静息参考范围。', advice: '保持自然呼吸即可，不需要刻意深呼吸或憋气。' },
+    { key: 'oxygen', label: '血氧饱和度', value: 98, unit: '%', qualityScore: 96, reference: '95–100%', status: '参考范围内', statusTone: 'normal', text: '血氧饱和度反映血液中血红蛋白与氧结合的比例。本次估计结果处于常见参考范围。', advice: '手指温度、移动和按压力度可能影响读数；如有不适，不应仅凭本次结果判断。' },
   ],
   /** 使用演示档位映射文案，不表示血糖值、患病概率或诊断。 */
   riskLevel: 0,
@@ -34,32 +34,41 @@ function buildFingertipResult(override) {
   const breath = override.breath;
   const oxygen = override.oxygen;
   const riskLevel = override.riskLevel ?? result.riskLevel;
-  const heartStatus = heart < 60 ? '偏低' : heart > 100 ? '偏高' : '静息范围内';
-  const heartText = heart < 60
+  const heartTone = heart < 60 ? 'low' : heart > 100 ? 'high' : 'normal';
+  const heartStatus = heartTone === 'low' ? '偏低' : heartTone === 'high' ? '偏高' : '静息范围内';
+  const heartText = heartTone === 'low'
     ? '心率反映每分钟心脏跳动的次数。本次心率低于常见成人静息参考范围。'
-    : heart > 100
+    : heartTone === 'high'
       ? '心率反映每分钟心脏跳动的次数。本次心率高于常见成人静息参考范围。'
       : result.vitals[0].text;
-  const breathStatus = breath < 12 ? '偏低' : breath > 20 ? '偏高' : '静息范围内';
-  const breathText = breath < 12
+  const breathTone = breath < 12 ? 'low' : breath > 20 ? 'high' : 'normal';
+  const breathStatus = breathTone === 'low' ? '偏低' : breathTone === 'high' ? '偏高' : '静息范围内';
+  const breathText = breathTone === 'low'
     ? '呼吸率反映每分钟呼吸的次数。本次呼吸率低于常见成人静息参考范围。'
-    : breath > 20
+    : breathTone === 'high'
       ? '呼吸率反映每分钟呼吸的次数。本次呼吸率高于常见成人静息参考范围。'
       : result.vitals[1].text;
-  const oxygenStatus = oxygen < 95 ? '偏低' : '参考范围内';
-  const oxygenText = oxygen < 95
+  const oxygenTone = oxygen < 95 ? 'low' : 'normal';
+  const oxygenStatus = oxygenTone === 'low' ? '偏低' : '参考范围内';
+  const oxygenText = oxygenTone === 'low'
     ? '血氧饱和度反映血液中血红蛋白与氧结合的比例。本次血氧估计结果低于常见参考范围。'
     : result.vitals[2].text;
   return {
     ...result,
     time: override.time,
     vitals: [
-      { ...result.vitals[0], value: heart, status: heartStatus, text: heartText },
-      { ...result.vitals[1], value: breath, status: breathStatus, text: breathText },
-      { ...result.vitals[2], value: oxygen, status: oxygenStatus, text: oxygenText },
+      { ...result.vitals[0], value: heart, status: heartStatus, statusTone: heartTone, text: heartText },
+      { ...result.vitals[1], value: breath, status: breathStatus, statusTone: breathTone, text: breathText },
+      { ...result.vitals[2], value: oxygen, status: oxygenStatus, statusTone: oxygenTone, text: oxygenText },
     ],
     riskLevel,
   };
+}
+
+/** 按区间状态输出右上角评估标签，偏低与偏高附加主题状态色类。 */
+function assessmentBadge(item) {
+  const toneClass = item.statusTone && item.statusTone !== 'normal' ? ` is-${item.statusTone}` : '';
+  return `<span class="result-assessment${toneClass}">${item.status}</span>`;
 }
 
 /** 简要结果与报告共用首页式四卡看板，读数与图形只维护一套。 */
@@ -87,7 +96,7 @@ function renderFingertipResultsPage(data, { backRoute = 'fingertip-measurement',
     <p class="result-quality-note">指标右上角信号质量评分，满分100，分数越高，代表本次检测结果相对较准确。</p>
     ${resultWaveCard('result-wave', '脉搏波')}
     <section class="result-interpretations" aria-labelledby="result-interpretation-title"><div class="result-section-heading"><h2 id="result-interpretation-title">指标解读</h2><span>结合静息状态参考</span></div>
-      ${data.vitals.map((item) => `<article class="result-interpretation"><div class="result-interpretation-main"><div class="result-interpretation-identity"><h3>${item.label}</h3><span class="result-metric-icon ${item.key}">${metricIcon(item.key)}</span></div><div class="result-interpretation-content"><header><div class="result-interpretation-reading"><strong>${item.value}</strong><span>${item.unit}</span></div><span class="result-assessment">${item.status}</span></header><p>${item.text}</p></div></div><p class="result-advice">${item.advice}</p></article>`).join('')}
+      ${data.vitals.map((item) => `<article class="result-interpretation"><div class="result-interpretation-main"><div class="result-interpretation-identity"><h3>${item.label}</h3><span class="result-metric-icon ${item.key}">${metricIcon(item.key)}</span></div><div class="result-interpretation-content"><header><div class="result-interpretation-reading"><strong>${item.value}</strong><span>${item.unit}</span></div>${assessmentBadge(item)}</header><p>${item.text}</p></div></div><p class="result-advice">${item.advice}</p></article>`).join('')}
       <article class="result-interpretation result-risk-interpretation"><div class="result-interpretation-main"><div class="result-interpretation-identity"><h3>糖尿病风险</h3><span class="result-metric-icon risk">${metricIcon('risk')}</span></div><div class="result-interpretation-content"><header><strong class="result-risk-reading">${riskLabel}</strong></header><p>${riskSummary}</p></div></div><div class="result-risk-guidance"><h4>如何看待这项结果</h4><p>风险评估用于健康管理参考。若有糖尿病家族史，或出现多饮、多尿、体重不明原因下降等情况，建议咨询医生，通过血糖或糖化血红蛋白等检查进一步评估。</p></div></article>
     </section>
   </main>
@@ -157,7 +166,7 @@ function stateInterpretations(previewState) {
   const qualityFailed = previewState === 'partial-quality';
   return `<section class="result-interpretations" aria-labelledby="result-interpretation-title"><div class="result-section-heading"><h2 id="result-interpretation-title">指标解读</h2><span>结合静息状态参考</span></div>
     ${result.vitals.map((item, index) => index < 2
-      ? `<article class="result-interpretation"><div class="result-interpretation-main"><div class="result-interpretation-identity"><h3>${item.label}</h3><span class="result-metric-icon ${item.key}">${metricIcon(item.key)}</span></div><div class="result-interpretation-content"><header><div class="result-interpretation-reading"><strong>${item.value}</strong><span>${item.unit}</span></div><span class="result-assessment">${item.status}</span></header><p>${item.text}</p></div></div><p class="result-advice">${item.advice}</p></article>`
+      ? `<article class="result-interpretation"><div class="result-interpretation-main"><div class="result-interpretation-identity"><h3>${item.label}</h3><span class="result-metric-icon ${item.key}">${metricIcon(item.key)}</span></div><div class="result-interpretation-content"><header><div class="result-interpretation-reading"><strong>${item.value}</strong><span>${item.unit}</span></div>${assessmentBadge(item)}</header><p>${item.text}</p></div></div><p class="result-advice">${item.advice}</p></article>`
       : `<article class="result-interpretation"><div class="pressure-interpretation-heading"><h3>${item.label}</h3><div class="result-interpretation-reading"><strong>--</strong><span>${item.unit}</span></div></div><p>${qualityFailed ? '信号质量过低，未能生成结果。' : `本次信号未能生成有效${item.label}结果。`}</p></article>`).join('')}
     <article class="result-interpretation"><div class="pressure-interpretation-heading"><h3>糖尿病风险</h3><strong class="result-risk-reading">--</strong></div><p>${qualityFailed ? '信号质量过低，未能生成风险评估，不代表风险高低。' : '本次未能生成风险评估，不代表风险高低。'}</p></article>
   </section>`;
