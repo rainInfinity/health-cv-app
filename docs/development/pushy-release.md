@@ -111,12 +111,12 @@ adb -s <device-serial> install -r \
 
 ```sh
 pnpm --filter @health-cv-app/native run pushy:bundle
-# 可显式选择输出文件；相同路径会被本次打包覆盖。
+# 推荐按四段式热更新版本号指定输出文件；相同路径会被本次打包覆盖。
 pnpm --filter @health-cv-app/native run pushy:bundle \
-  --output dist/pushy/candidate.ppk
+  --output dist/pushy/<原生版本>.<序号>.ppk
 ```
 
-默认产物为 `apps/native/dist/pushy/android.ppk`，中间文件位于 `apps/native/dist/pushy/intermediate/`。发布前确认所选文件就是本次产物；需要保留多个候选时使用不同输出文件名。
+默认产物为 `apps/native/dist/pushy/android.ppk`，中间文件位于 `apps/native/dist/pushy/intermediate/`。正式发布建议同步使用与热更新版本同名的输出文件（如 `dist/pushy/1.0.8.1.ppk`）；发布前确认所选文件就是本次产物，需要保留多个候选时使用不同输出文件名。
 
 脚本固定 `--expo --dev false --entryFile index.ts --hermes --no-interactive`，不创建第二个入口，并关闭 CLI 自升级。应先填入真实公开 appKey；缺配置时本地打包成功不代表可分发或可更新。
 
@@ -132,13 +132,13 @@ pnpm --filter @health-cv-app/native run pushy:bundle \
 
 ```sh
 pnpm --filter @health-cv-app/native run pushy:publish \
-  --ppk dist/pushy/android.ppk --package-id '<真实packageId>' \
-  --name '<热更新版本名称>' --description '<面向用户的更新说明>'
+  --ppk dist/pushy/<原生版本>.<序号>.ppk --package-id '<真实packageId>' \
+  --name '<原生版本>.<序号>' --description '<面向用户的更新说明>'
 ```
 
-- `--ppk` 必须指向实际生成的文件；若前面用了 `candidate.ppk`，这里同步替换。
+- `--ppk` 必须指向实际生成的文件（如 `dist/pushy/1.0.8.1.ppk`）；若使用了其他输出路径，这里同步替换。
 - `--package-id` 必须来自目标归档 APK 的登记结果，不能仅凭同名版本猜测。包装脚本只接受单个精确 `packageId`，不接受版本范围；有多个兼容基准时分别核对并授权发布，不扩大到未经确认的旧包。
-- 热更新版本名称用于标识 PPK，不代替原生版本号。只发布 PPK 时不为此递增原生版本。
+- 热更新版本名称（`--name`）统一采用四段式版本号 `<原生版本>.<序号>`（例如 `1.0.8` 基准上的第 1、2 次热更新分别命名为 `1.0.8.1`、`1.0.8.2`），用于标识 PPK 并在客户端更新弹窗展示，不代替原生版本号；只发布 PPK 时不为此递增原生版本。
 - 更新说明使用用户能理解的变化，不包含健康数据、账号或认证凭据。
 - CLI `publish --dryRun` 只影响后续绑定，之前的上传和版本创建仍会执行，不能作为无远端写入的演练。项目包装脚本不提供该选项。
 - 当前命令不上传 sourcemap；CLI 提示未归档时，不能声称源码映射已上传。
