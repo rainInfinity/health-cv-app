@@ -1,7 +1,8 @@
 /** 编辑账号资料页：顶部私有头像即时更新（7 预设＋相册 1:1 裁切），下方账号与密码表单互斥展开独立提交。 */
 
 import { useEffect, useRef, useState } from 'react'
-import { Keyboard, KeyboardAvoidingView, Platform, ScrollView } from 'react-native'
+import { Animated, Easing, Keyboard, KeyboardAvoidingView, Platform, ScrollView } from 'react-native'
+import Svg, { Path } from 'react-native-svg'
 import * as ImagePicker from 'expo-image-picker'
 import { FileSystem } from 'react-native-file-access'
 import { useMutation } from '@tanstack/react-query'
@@ -20,6 +21,7 @@ import { AppInput } from '@/shared/components/AppInput'
 import { AppText } from '@/shared/components/AppText'
 import { useFeedback } from '@/shared/components/FeedbackHost'
 import { Eye, EyeOff } from '@/shared/graphics'
+import { UI_MOTION, useReducedMotion } from '@/shared/motion'
 
 import { profileMessages } from '../profileMessages'
 import {
@@ -55,7 +57,27 @@ import {
   SecurityRow,
   SubmitWrap,
   ToggleButton,
+  ToggleChevronWrap,
 } from './styles'
+
+/** 折叠开关按钮中的紧凑向下箭头图标。 */
+function ToggleChevronIcon({ color }: { /** 图标描边颜色。 */ color: string }) {
+  return (
+    <Svg
+      width={14}
+      height={14}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      accessible={false}
+    >
+      <Path d="m6 9 6 6 6-6" />
+    </Svg>
+  )
+}
 
 type ActiveSecurityPanel = 'account' | 'password' | null
 
@@ -95,6 +117,67 @@ export function ProfileAccountScreen() {
   const avatarLockRef = useRef(false)
 
   const [activePanel, setActivePanel] = useState<ActiveSecurityPanel>(null)
+  const reducedMotion = useReducedMotion()
+  const accountChevron = useRef(new Animated.Value(0)).current
+  const passwordChevron = useRef(new Animated.Value(0)).current
+  const panelOpacity = useRef(new Animated.Value(1)).current
+  const panelTranslateY = useRef(new Animated.Value(0)).current
+
+  useEffect(() => {
+    const accountTarget = activePanel === 'account' ? 1 : 0
+    const passwordTarget = activePanel === 'password' ? 1 : 0
+    if (reducedMotion) {
+      accountChevron.setValue(accountTarget)
+      passwordChevron.setValue(passwordTarget)
+      panelOpacity.setValue(1)
+      panelTranslateY.setValue(0)
+      return
+    }
+    const animations: Animated.CompositeAnimation[] = [
+      Animated.timing(accountChevron, {
+        toValue: accountTarget,
+        duration: UI_MOTION.chevronRotateMs,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(passwordChevron, {
+        toValue: passwordTarget,
+        duration: UI_MOTION.chevronRotateMs,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]
+    if (activePanel != null) {
+      panelOpacity.setValue(0)
+      panelTranslateY.setValue(-6)
+      animations.push(
+        Animated.timing(panelOpacity, {
+          toValue: 1,
+          duration: UI_MOTION.contentFadeMs,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(panelTranslateY, {
+          toValue: 0,
+          duration: UI_MOTION.contentFadeMs,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      )
+    }
+    const anim = Animated.parallel(animations)
+    anim.start()
+    return () => anim.stop()
+  }, [activePanel, reducedMotion, accountChevron, passwordChevron, panelOpacity, panelTranslateY])
+
+  const accountChevronRotate = accountChevron.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '180deg'],
+  })
+  const passwordChevronRotate = passwordChevron.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '180deg'],
+  })
 
   // 修改账号表单状态
   const [currentUsernameInput, setCurrentUsernameInput] = useState('')
@@ -518,11 +601,16 @@ export function ProfileAccountScreen() {
                           ? messages.cancelEditAction
                           : messages.changeUsernameAction}
                       </AppText>
+                      <ToggleChevronWrap style={{ transform: [{ rotate: accountChevronRotate }] }} accessible={false}>
+                        <ToggleChevronIcon
+                          color={activePanel === 'account' ? theme.colors.text.secondary : theme.colors.brand.action}
+                        />
+                      </ToggleChevronWrap>
                     </ToggleButton>
                   </SecurityRow>
 
                   {activePanel === 'account' ? (
-                    <PanelForm>
+                    <PanelForm style={{ opacity: panelOpacity, transform: [{ translateY: panelTranslateY }] }}>
                       <AppText variant="caption" tone="secondary" style={{ lineHeight: 18 }}>
                         {messages.usernamePanelTip}
                       </AppText>
@@ -633,11 +721,16 @@ export function ProfileAccountScreen() {
                           ? messages.cancelEditAction
                           : messages.changePasswordAction}
                       </AppText>
+                      <ToggleChevronWrap style={{ transform: [{ rotate: passwordChevronRotate }] }} accessible={false}>
+                        <ToggleChevronIcon
+                          color={activePanel === 'password' ? theme.colors.text.secondary : theme.colors.brand.action}
+                        />
+                      </ToggleChevronWrap>
                     </ToggleButton>
                   </SecurityRow>
 
                   {activePanel === 'password' ? (
-                    <PanelForm>
+                    <PanelForm style={{ opacity: panelOpacity, transform: [{ translateY: panelTranslateY }] }}>
                       <AppText variant="caption" tone="secondary" style={{ lineHeight: 18 }}>
                         {messages.passwordPanelTip}
                       </AppText>

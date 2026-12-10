@@ -1,5 +1,6 @@
 /** 定义意见反馈页的去卡片化全宽平铺样式与评论回复式历史列表布局。 */
 
+import { Animated } from 'react-native'
 import styled from 'styled-components/native'
 import { SafeAreaBox } from '@/shared/components/SafeAreaBox'
 
@@ -97,15 +98,14 @@ export const HistoryToggleState = styled.View`
   gap: 4px;
 `
 
-export const HistoryChevronWrap = styled.View<{ $expanded: boolean }>`
+export const HistoryChevronWrap = styled(Animated.View)`
   width: 18px;
   height: 18px;
   align-items: center;
   justify-content: center;
-  transform: ${({ $expanded }) => ($expanded ? 'rotate(180deg)' : 'rotate(0deg)')};
 `
 
-export const HistoryPanel = styled.View`
+export const HistoryPanel = styled(Animated.View)`
   border-top-width: 1px;
   border-top-color: rgba(230, 230, 230, 0.6);
 `

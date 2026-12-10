@@ -1,6 +1,7 @@
 /** 展示两步首次引导；仅跳过或完成时记录设备级标记。 */
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { Animated, Easing } from 'react-native'
 import { useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
 import { useStore } from '@nanostores/react'
@@ -17,6 +18,7 @@ import { AppCard } from '@/shared/components/AppCard'
 import { AppText } from '@/shared/components/AppText'
 import { PageContainer } from '@/shared/components/PageContainer'
 import { useFeedback } from '@/shared/components/FeedbackHost'
+import { UI_MOTION, useReducedMotion } from '@/shared/motion'
 
 import {
   BrandMini,
@@ -45,6 +47,42 @@ export function OnboardingScreen() {
   const messages = useStore(startupMessages)
   const { showToast } = useFeedback()
   const [step, setStep] = useState<1 | 2>(1)
+  const reducedMotion = useReducedMotion()
+  const stepOpacity = useRef(new Animated.Value(1)).current
+  const stepTranslateX = useRef(new Animated.Value(0)).current
+  const prevStepRef = useRef<1 | 2>(1)
+
+  useEffect(() => {
+    const prevStep = prevStepRef.current
+    prevStepRef.current = step
+    if (prevStep === step) return
+    stepOpacity.stopAnimation()
+    stepTranslateX.stopAnimation()
+    if (reducedMotion) {
+      stepOpacity.setValue(1)
+      stepTranslateX.setValue(0)
+      return
+    }
+    const direction = step > prevStep ? 1 : -1
+    stepOpacity.setValue(0)
+    stepTranslateX.setValue(direction * 24)
+    const anim = Animated.parallel([
+      Animated.timing(stepOpacity, {
+        toValue: 1,
+        duration: UI_MOTION.onboardingStepMs,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(stepTranslateX, {
+        toValue: 0,
+        duration: UI_MOTION.onboardingStepMs,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ])
+    anim.start()
+    return () => anim.stop()
+  }, [step, reducedMotion, stepOpacity, stepTranslateX])
 
   /** 即使本地存储暂时失败也允许用户进入应用，并明确提示重试时机。 */
   const completeOnboarding = () => {
@@ -92,6 +130,7 @@ export function OnboardingScreen() {
           </SkipButton>
         </OnboardingToolbar>
 
+        <Animated.View style={{ opacity: stepOpacity, transform: [{ translateX: stepTranslateX }] }}>
         {step === 1 ? (
           <>
             <OnboardingCopy>
@@ -176,6 +215,7 @@ export function OnboardingScreen() {
             </AppCard>
           </>
         )}
+        </Animated.View>
         <OnboardingFooter>
           <StepProgress
             accessibilityRole="text"

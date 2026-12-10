@@ -1,7 +1,7 @@
 /** 展示三个真实检测部位入口与同源无扰心率开关。 */
 
 import { useStore } from '@nanostores/react'
-import { View, useWindowDimensions, Pressable } from 'react-native'
+import { View, useWindowDimensions } from 'react-native'
 import { useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
 import { useTheme } from 'styled-components/native'
@@ -18,6 +18,7 @@ import { HealthProfileGuideBanner } from '@/pages/user/profile/HealthProfileGuid
 import { AppCard } from '@/shared/components/AppCard'
 import { AppText } from '@/shared/components/AppText'
 import { PageContainer } from '@/shared/components/PageContainer'
+import { PressableScale } from '@/shared/components/PressableScale'
 
 import { FeatureIntro, FeatureList } from './styles'
 
@@ -59,7 +60,15 @@ export function FeaturesScreen() {
       <PassiveHeartRateCard />
       <FeatureList style={{ gap: compact ? 10 : 14 }}>
         {(['face', 'fingertip', 'chest'] as const).map((method) => (
-          <Pressable key={method} accessibilityRole="button" accessibilityLabel={messages[`${method}MethodTitle`]} accessibilityHint={messages[`${method}MethodInstruction`]} onPress={() => enterMeasurement(METHOD_ENTRIES[method])} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
+          <PressableScale
+            key={method}
+            activeScale={0.98}
+            activeOpacity={0.92}
+            accessibilityRole="button"
+            accessibilityLabel={messages[`${method}MethodTitle`]}
+            accessibilityHint={messages[`${method}MethodInstruction`]}
+            onPress={() => enterMeasurement(METHOD_ENTRIES[method])}
+          >
             {/* 阴影与裁剪、乘色分层，避免 Android 将隔离层的矩形边界带入阴影。 */}
             <View style={{ ...theme.surfaceElevation.raised, borderRadius: theme.radius.lg }}>
               <AppCard variant="function" contentPadding={compact ? 12 : width < 360 ? 14 : { horizontal: 20, vertical: 18 }} contentGap={0} style={{ minHeight: compact ? 112 : width < 360 ? 136 : 148, justifyContent: 'center', isolation: 'isolate', overflow: 'hidden', boxShadow: 'none', elevation: 0, shadowOpacity: 0 }}>
@@ -71,7 +80,7 @@ export function FeaturesScreen() {
                 </View>
               </AppCard>
             </View>
-          </Pressable>
+          </PressableScale>
         ))}
       </FeatureList>
     </PageContainer>

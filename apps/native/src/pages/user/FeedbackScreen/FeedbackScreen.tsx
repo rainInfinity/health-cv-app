@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  Animated,
+  Easing,
   Keyboard,
   KeyboardAvoidingView,
   type NativeScrollEvent,
@@ -26,6 +28,7 @@ import { ActionButton } from '@/shared/components/ActionButton'
 import { AppText } from '@/shared/components/AppText'
 import { useFeedback } from '@/shared/components/FeedbackHost'
 import { LoadingIndicator } from '@/shared/components/LoadingIndicator'
+import { UI_MOTION, useReducedMotion } from '@/shared/motion'
 
 import { feedbackScreenMessages } from './feedbackMessages'
 import {
@@ -160,6 +163,54 @@ export function FeedbackScreen() {
   const messages = useStore(feedbackScreenMessages)
   const { showToast } = useFeedback()
   const history = useFeedbackHistory()
+  const reducedMotion = useReducedMotion()
+  const chevronProgress = useRef(new Animated.Value(history.expanded ? 1 : 0)).current
+  const panelOpacity = useRef(new Animated.Value(history.expanded ? 1 : 0)).current
+  const panelTranslateY = useRef(new Animated.Value(history.expanded ? 0 : -6)).current
+
+  useEffect(() => {
+    const target = history.expanded ? 1 : 0
+    if (reducedMotion) {
+      chevronProgress.setValue(target)
+      panelOpacity.setValue(target)
+      panelTranslateY.setValue(0)
+      return
+    }
+    const animations: Animated.CompositeAnimation[] = [
+      Animated.timing(chevronProgress, {
+        toValue: target,
+        duration: UI_MOTION.chevronRotateMs,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]
+    if (history.expanded) {
+      panelOpacity.setValue(0)
+      panelTranslateY.setValue(-6)
+      animations.push(
+        Animated.timing(panelOpacity, {
+          toValue: 1,
+          duration: UI_MOTION.contentFadeMs,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(panelTranslateY, {
+          toValue: 0,
+          duration: UI_MOTION.contentFadeMs,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      )
+    }
+    const anim = Animated.parallel(animations)
+    anim.start()
+    return () => anim.stop()
+  }, [history.expanded, reducedMotion, chevronProgress, panelOpacity, panelTranslateY])
+
+  const chevronRotate = chevronProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '180deg'],
+  })
 
   const [category, setCategory] = useState<Req.Feedbacks.FeedbackCategory>(DEFAULT_FEEDBACK_CATEGORY)
   const [contact, setContact] = useState('')
@@ -368,14 +419,19 @@ export function FeedbackScreen() {
                     >
                       {history.expanded ? messages.collapse : messages.expand}
                     </AppText>
-                    <HistoryChevronWrap $expanded={history.expanded} accessible={false}>
+                    <HistoryChevronWrap style={{ transform: [{ rotate: chevronRotate }] }} accessible={false}>
                       <ChevronDownIcon />
                     </HistoryChevronWrap>
                   </HistoryToggleState>
                 </HistoryToggleButton>
 
                 {history.expanded && (
-                  <HistoryPanel>
+                  <HistoryPanel
+                    style={{
+                      opacity: panelOpacity,
+                      transform: [{ translateY: panelTranslateY }],
+                    }}
+                  >
                     <ScrollView
                       ref={historyScrollRef}
                       nestedScrollEnabled

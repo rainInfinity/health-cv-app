@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react'
 import { useStore } from '@nanostores/react'
 import { ArrowRight, ChevronRight, HealthIndicatorArtwork, XinmuLogo } from '@/shared/graphics'
-import { Pressable, RefreshControl, useWindowDimensions, View } from 'react-native'
+import { RefreshControl, useWindowDimensions, View } from 'react-native'
 import { useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
 import { useTheme } from 'styled-components/native'
@@ -23,6 +23,7 @@ import { ActionButton } from '@/shared/components/ActionButton'
 import { AppCard } from '@/shared/components/AppCard'
 import { AppText } from '@/shared/components/AppText'
 import { PageContainer } from '@/shared/components/PageContainer'
+import { PressableScale } from '@/shared/components/PressableScale'
 import { beijingToday, formatBeijingDateTime, parseSubmittedAt } from '@/shared/dateTime'
 import { formatHealthNumber, formatRiskLevel } from '@/shared/healthNumber'
 
@@ -130,7 +131,8 @@ export function HomeScreen() {
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.sm }}>
           <AppText variant="section">{messages.bloodPressureStatus}</AppText>
-          <Pressable
+          <PressableScale
+            activeScale={0.96}
             onPress={() => openMetric('bloodPressure')}
             accessibilityRole="button"
             accessibilityLabel={messages.details}
@@ -139,7 +141,7 @@ export function HomeScreen() {
           >
             <AppText variant="label" tone="secondary">{messages.details}</AppText>
             <ChevronRight size={16} color={theme.colors.brand.action} />
-          </Pressable>
+          </PressableScale>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.sm, marginTop: theme.spacing.xs }}>
           <AppText variant="caption" tone="secondary">{messages.latestMeasurement}</AppText>
@@ -176,12 +178,14 @@ export function HomeScreen() {
       </IndicatorHeading>
       <View style={{ flex: 1, alignContent: 'stretch', flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm }}>
         {indicators.map((indicator) => (
-          <Pressable
+          <PressableScale
             key={indicator.key}
+            activeScale={0.975}
             onPress={() => openMetric(indicator.key)}
             accessibilityRole="button"
             accessibilityLabel={indicator.label}
-            style={{ flexGrow: 1, flexBasis: '46%', minWidth: 145 }}
+            containerStyle={{ flexGrow: 1, flexBasis: '46%', minWidth: 145 }}
+            style={{ flex: 1 }}
           >
             <AppCard
               contentGap={0}
@@ -239,7 +243,7 @@ export function HomeScreen() {
               </AppText>
               </HomeDataSlot>
             </AppCard>
-          </Pressable>
+          </PressableScale>
         ))}
       </View>
     </PageContainer>

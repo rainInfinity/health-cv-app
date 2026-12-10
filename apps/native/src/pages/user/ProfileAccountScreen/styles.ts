@@ -81,8 +81,10 @@ export const SecurityCopy = styled.View`
 `
 
 export const ToggleButton = styled.Pressable<{ $open: boolean }>`
+  flex-direction: row;
+  gap: 4px;
   min-height: 36px;
-  padding-horizontal: 14px;
+  padding-horizontal: 12px;
   border-radius: ${({ theme }) => theme.radius.pill}px;
   border-width: 1px;
   border-color: ${({ theme, $open }) =>
@@ -93,7 +95,15 @@ export const ToggleButton = styled.Pressable<{ $open: boolean }>`
   justify-content: center;
 `
 
-export const PanelForm = styled.View`
+/** 折叠按钮内嵌下拉箭头容器，由原生动画驱动 180° 平滑旋转。 */
+export const ToggleChevronWrap = styled(Animated.View)`
+  width: 14px;
+  height: 14px;
+  align-items: center;
+  justify-content: center;
+`
+
+export const PanelForm = styled(Animated.View)`
   margin-top: 14px;
   padding-top: 14px;
   border-top-width: 1px;
