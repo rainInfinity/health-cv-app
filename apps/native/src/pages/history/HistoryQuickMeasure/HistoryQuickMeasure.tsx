@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Modal, useWindowDimensions } from 'react-native'
 import { useNavigation } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { StackNavigationProp } from '@react-navigation/stack'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useStore } from '@nanostores/react'
 import { useTheme } from 'styled-components/native'
@@ -47,7 +47,7 @@ export function HistoryQuickMeasure({ metric, focused }: HistoryQuickMeasureProp
   const insets = useSafeAreaInsets()
   const { fontScale } = useWindowDimensions()
   const messages = useStore(historyMessages)
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const authState = useAuthState()
   const checkAccess = useMeasurementAccess()
   const [choiceVisible, setChoiceVisible] = useState(false)

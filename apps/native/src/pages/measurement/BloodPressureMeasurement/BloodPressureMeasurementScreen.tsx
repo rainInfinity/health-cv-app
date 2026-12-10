@@ -5,7 +5,7 @@ import { AccessibilityInfo, Animated, ScrollView, View, useWindowDimensions } fr
 import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent } from 'react-native'
 import { useStore } from '@nanostores/react'
 import { useNavigation } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { StackNavigationProp } from '@react-navigation/stack'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
 import { useTheme } from 'styled-components/native'
@@ -40,7 +40,7 @@ export function BloodPressureMeasurementScreen() {
   const pressureMessages = useStore(bloodPressureMessages)
   const resultMessages = useStore(bloodPressureResultsMessages)
   const messages = useMemo(() => ({ ...commonMessages, ...pressureMessages }), [commonMessages, pressureMessages])
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList, 'BloodPressureMeasurement'>>()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList, 'BloodPressureMeasurement'>>()
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const { width, height, fontScale } = useWindowDimensions()

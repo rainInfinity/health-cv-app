@@ -5,7 +5,7 @@ import { BackHandler, Pressable, ScrollView, View, useWindowDimensions } from 'r
 import type { LayoutChangeEvent } from 'react-native'
 import { useStore } from '@nanostores/react'
 import { useFocusEffect } from '@react-navigation/native'
-import type { NativeStackScreenProps } from '@react-navigation/native-stack'
+import type { StackScreenProps } from '@react-navigation/stack'
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
 import { useTheme } from 'styled-components/native'
 
@@ -43,7 +43,7 @@ const PREPARATION_STEPS = {
 } as const satisfies Record<string, { icon: PreparationIconKind; title: string; hint: string }>
 
 /** 根栈页面自行分配一次安全区，指尖确认后保留可返回的准备层级。 */
-export function MeasurementGuideScreen({ navigation, route }: NativeStackScreenProps<RootStackParamList, 'MeasurementGuide'>) {
+export function MeasurementGuideScreen({ navigation, route }: StackScreenProps<RootStackParamList, 'MeasurementGuide'>) {
   const theme = useTheme()
   const messages = useStore(measurementMessages)
   const { width, height } = useWindowDimensions()

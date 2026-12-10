@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import { useFocusEffect, useNavigation, usePreventRemove } from '@react-navigation/native'
 import type { NavigationAction } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { StackNavigationProp } from '@react-navigation/stack'
 import { createAcquisitionLeaveGuard } from '@/app/navigation/acquisitionLeaveGuard'
 import { registerAcquisitionLeaveRequest } from '@/app/navigation/acquisitionNavigationGuard'
 import type { RootStackParamList } from '@/app/navigation/types'
@@ -53,7 +53,7 @@ function getErrorCode(error: unknown): string {
 /** 一个明确导航入口自动准备；后台与重新聚焦都不能自动创建第二轮。 */
 export function useContactMeasurementSession({ method, display, placementReminder, createController, resetRound, disposeRound, cancelRound, presentationLifecycle }: ContactSessionOptions) {
   const checkAccess = useMeasurementAccess()
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const [previewMounted, setPreviewMounted] = useState(false)
   const [previewKey, setPreviewKey] = useState(0)
   const [busy, setBusy] = useState(true)

@@ -3,7 +3,7 @@
 import { ScrollView, View } from 'react-native'
 import { useStore } from '@nanostores/react'
 import { useNavigation } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { StackNavigationProp } from '@react-navigation/stack'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from 'styled-components/native'
 
@@ -55,7 +55,7 @@ function resolveHistoryStatus(
 export function ProfileScreen() {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const authState = useAuthState()
   const messages = useStore(profileMessages)
   const { me, profile, avatarUri } = useUserAvatar()

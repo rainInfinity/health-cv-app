@@ -5,7 +5,7 @@ import { useStore } from '@nanostores/react'
 import { ChevronRight, FileText, Globe, Info, MessageSquareText, ShieldCheck, UserRound } from '@/shared/graphics'
 import { Pressable, View } from 'react-native'
 import { useNavigation } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { StackNavigationProp } from '@react-navigation/stack'
 import { useTheme } from 'styled-components/native'
 
 import appConfig from '../../../../app.json'
@@ -42,7 +42,7 @@ const APP_VERSION_LABEL = `v${appConfig?.expo?.version ?? '1.0.3'}`
 /** 渲染账号四态、76 dp 头像与称呼、双分组菜单及退出／登录主操作。 */
 export function UserScreen() {
   const theme = useTheme()
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const services = useAppServices()
   const authState = useAuthState()
   const messages = useStore(userMessages)

@@ -5,7 +5,7 @@ import { ScrollView } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import { useStore } from '@nanostores/react'
 import { useNavigation } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { StackNavigationProp } from '@react-navigation/stack'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Circle, Path, Rect } from 'react-native-svg'
 import { useTheme } from 'styled-components/native'
@@ -112,7 +112,7 @@ function AboutRowIcon({
 export function AboutScreen() {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const messages = useStore(aboutMessages)
   const { showToast, replaceToast, dismissToast } = useFeedback()
   const checkingLock = useRef(false)

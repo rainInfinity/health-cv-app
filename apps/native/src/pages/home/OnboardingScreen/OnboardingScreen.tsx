@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useNavigation } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { StackNavigationProp } from '@react-navigation/stack'
 import { useStore } from '@nanostores/react'
 import { ArrowLeft, ArrowRight, Bell, Camera, FeatureIllustration, ShieldCheck, XinmuLogo } from '@/shared/graphics'
 import { useTheme } from 'styled-components/native'
@@ -41,7 +41,7 @@ import {
 
 /** 仅在用户跳过或完成时保存设备级引导状态，不主动请求权限。 */
 export function OnboardingScreen() {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList, 'Onboarding'>>()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList, 'Onboarding'>>()
   const messages = useStore(startupMessages)
   const { showToast } = useFeedback()
   const [step, setStep] = useState<1 | 2>(1)

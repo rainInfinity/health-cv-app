@@ -3,7 +3,7 @@ import { useId } from 'react'
 import { useStore } from '@nanostores/react'
 import { useNavigation, useRoute } from '@react-navigation/native'
 import type { RouteProp } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { StackNavigationProp } from '@react-navigation/stack'
 import { useWindowDimensions, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
 import { useTheme } from 'styled-components/native'
@@ -24,7 +24,7 @@ import { LoadingIndicator } from '@/shared/components/LoadingIndicator'
 /** 返回原轮简要结果，不重新准备采集；波形实例随详情卸载释放。 */
 export function BloodPressureResultsScreen() {
   const messages = useStore(bloodPressureResultsMessages)
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList, 'BloodPressureResults'>>()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList, 'BloodPressureResults'>>()
   const route = useRoute<RouteProp<RootStackParamList, 'BloodPressureResults'>>()
   const { task, report, error, refresh } = useMeasurementReport(route.params.taskId)
   const failed = report?.state === 'all_failed' || report?.state === 'task_failed'

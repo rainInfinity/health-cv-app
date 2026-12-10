@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
 import { AppState, Linking } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useNavigation } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { StackNavigationProp } from '@react-navigation/stack'
 import * as SplashScreen from 'expo-splash-screen'
 import { useStore } from '@nanostores/react'
 
@@ -26,7 +26,7 @@ import {
 
 /** 按 Demo 的渐变、品牌排版与纵向层级展示静态开屏。 */
 export function StartupScreen() {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const messages = useStore(startupMessages)
   const insets = useSafeAreaInsets()
   const pageLaidOut = useRef(false)

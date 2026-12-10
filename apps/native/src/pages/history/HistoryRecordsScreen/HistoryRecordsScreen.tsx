@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { useIsFocused } from '@react-navigation/native'
-import type { NativeStackScreenProps } from '@react-navigation/native-stack'
+import type { StackScreenProps } from '@react-navigation/stack'
 import { useStore } from '@nanostores/react'
 import { useTheme } from 'styled-components/native'
 import Svg, { Path } from 'react-native-svg'
@@ -70,7 +70,7 @@ function CalendarIcon() {
 export function HistoryRecordsScreen({
   route,
   navigation,
-}: NativeStackScreenProps<RootStackParamList, 'HistoryRecords'>) {
+}: StackScreenProps<RootStackParamList, 'HistoryRecords'>) {
   const theme = useTheme()
   const messages = useStore(historyMessages)
   const auth = useAuthState()

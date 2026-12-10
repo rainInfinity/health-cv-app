@@ -3,7 +3,7 @@
 import { useStore } from '@nanostores/react'
 import { View, useWindowDimensions, Pressable } from 'react-native'
 import { useNavigation } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { StackNavigationProp } from '@react-navigation/stack'
 import { useTheme } from 'styled-components/native'
 
 import { featuresMessages } from '@/pages/features/featuresMessages'
@@ -25,7 +25,7 @@ import { FeatureIntro, FeatureList } from './styles'
 export function FeaturesScreen() {
   const theme = useTheme()
   const messages = useStore(featuresMessages)
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const checkAccess = useMeasurementAccess()
   const { isAuthenticated, completeness: healthCompleteness } = useHealthProfileCompleteness()
   const { width, height } = useWindowDimensions()

@@ -1,11 +1,11 @@
 /** 提供健康、功能、趋势和我的四个底部入口。 */
 
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from '@nanostores/react'
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { useIsFocused, useNavigation } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import { Image, Pressable, Text, View } from 'react-native'
+import type { StackNavigationProp } from '@react-navigation/stack'
+import { Animated, Easing, Image, InteractionManager, Pressable, Text, View } from 'react-native'
 import { ProductTabIcon } from '@/shared/graphics'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from 'styled-components/native'
@@ -18,6 +18,7 @@ import { OPERATION_PHOTOS } from '@/app/measurement/operationPhotos'
 import { useHealthProfileCompleteness } from '@/app/profile/useHealthProfileCompleteness'
 import { useAppServices } from '@/app/providers/AppProviders'
 import { useFeedback } from '@/shared/components/FeedbackHost'
+import { UI_MOTION, useReducedMotion } from '@/shared/motion'
 import { HomeScreen } from '@/pages/home/HomeScreen'
 import { FeaturesScreen } from '@/pages/features/FeaturesScreen'
 import { HistoryScreen } from '@/pages/history/HistoryScreen'
@@ -31,16 +32,74 @@ const CARD_PHOTO_SOURCES = Object.values(OPERATION_PHOTOS).map((photos) => photo
 /** 记录进程内已弹出过健康资料首次完善引导的认证代次；退出或换号产生新代次自然复位。 */
 const promptedGuideGenerations = new Set<number>()
 
+/** 选中 Tab 时对图标施加轻微缩放回弹反馈，遵循系统减少动态效果设置。 */
+function AnimatedTabIcon({
+  kind,
+  focused,
+  color,
+  size,
+}: {
+  /** Tab 图标语义类型。 */
+  kind: 'home' | 'features' | 'history' | 'user'
+  /** 当前 Tab 是否处于选中态。 */
+  focused: boolean
+  /** 图标前景色。 */
+  color: string
+  /** 图标尺寸（dp）。 */
+  size: number
+}) {
+  const reducedMotion = useReducedMotion()
+  const scale = useRef(new Animated.Value(1)).current
+  const prevFocusedRef = useRef(focused)
+
+  useEffect(() => {
+    const becameFocused = focused && !prevFocusedRef.current
+    prevFocusedRef.current = focused
+    if (!becameFocused || reducedMotion) {
+      scale.setValue(1)
+      return
+    }
+    scale.setValue(0.9)
+    const anim = Animated.timing(scale, {
+      toValue: 1,
+      duration: UI_MOTION.tabIconBounceMs,
+      easing: Easing.out(Easing.back(1.5)),
+      useNativeDriver: true,
+    })
+    anim.start()
+    return () => anim.stop()
+  }, [focused, reducedMotion, scale])
+
+  return (
+    <Animated.View style={{ transform: [{ scale }] }}>
+      <ProductTabIcon kind={kind} selected={focused} color={color} size={size} />
+    </Animated.View>
+  )
+}
+
 /** 产品页共享同一 Tab 容器，保留筛选、首次完善引导及既有采集资源交接。 */
 export function ProductTabs() {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const labels = useStore(productNavigationMessages)
   const isFocused = useIsFocused()
-  const rootNavigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
+  const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const services = useAppServices()
   const { showModal } = useFeedback()
   const { isAuthenticated, sessionGeneration, completeness } = useHealthProfileCompleteness()
+  const [secondaryTabsPrewarmed, setSecondaryTabsPrewarmed] = useState(false)
+
+  useEffect(() => {
+    // 延后到开屏／引导切入主界面的淡入转场结束后再预挂载其余三个 Tab，避免首帧同步挂载四页吞掉淡入动画。
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const handle = InteractionManager.runAfterInteractions(() => {
+      timer = setTimeout(() => setSecondaryTabsPrewarmed(true), 200)
+    })
+    return () => {
+      handle.cancel()
+      if (timer != null) clearTimeout(timer)
+    }
+  }, [])
 
   useEffect(() => {
     if (
@@ -111,6 +170,7 @@ export function ProductTabs() {
       )}
       screenOptions={{
         headerShown: false,
+        animation: 'fade',
         // 取消平台按压波纹；选中色仍表示当前页面。
         tabBarButton: ({
           href: _href,
@@ -161,7 +221,7 @@ export function ProductTabs() {
           lazy: false,
           title: labels.health,
           tabBarIcon: ({ color, focused }) => (
-            <ProductTabIcon kind="home" selected={focused} color={color} size={theme.icon.default} />
+            <AnimatedTabIcon kind="home" focused={focused} color={color} size={theme.icon.default} />
           ),
         }}
       />
@@ -169,10 +229,10 @@ export function ProductTabs() {
         name="Features"
         component={FeaturesScreen}
         options={{
-          lazy: false,
+          lazy: !secondaryTabsPrewarmed,
           title: labels.features,
           tabBarIcon: ({ color, focused }) => (
-            <ProductTabIcon kind="features" selected={focused} color={color} size={theme.icon.default} />
+            <AnimatedTabIcon kind="features" focused={focused} color={color} size={theme.icon.default} />
           ),
         }}
       />
@@ -180,9 +240,10 @@ export function ProductTabs() {
         name="History"
         component={HistoryScreen}
         options={{
+          lazy: !secondaryTabsPrewarmed,
           title: labels.history,
           tabBarIcon: ({ color, focused }) => (
-            <ProductTabIcon kind="history" selected={focused} color={color} size={theme.icon.default} />
+            <AnimatedTabIcon kind="history" focused={focused} color={color} size={theme.icon.default} />
           ),
         }}
       />
@@ -190,10 +251,10 @@ export function ProductTabs() {
         name="User"
         component={UserScreen}
         options={{
-          lazy: false,
+          lazy: !secondaryTabsPrewarmed,
           title: labels.user,
           tabBarIcon: ({ color, focused }) => (
-            <ProductTabIcon kind="user" selected={focused} color={color} size={theme.icon.default} />
+            <AnimatedTabIcon kind="user" focused={focused} color={color} size={theme.icon.default} />
           ),
         }}
       />

@@ -12,7 +12,7 @@ import {
 } from 'react-native'
 import { useStore } from '@nanostores/react'
 import { useNavigation } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { StackNavigationProp } from '@react-navigation/stack'
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
 import { useTheme } from 'styled-components/native'
 import { getCloudSyncClient } from '@health-cv-app/cloud-sync'
@@ -154,7 +154,7 @@ function ChevronDownIcon() {
 /** 渲染意见反馈页：顶部可折叠评论回复式历史反馈与下方分类／邮箱／正文表单。 */
 export function FeedbackScreen() {
   const theme = useTheme()
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const services = useAppServices()
   const auth = useAuthState()
   const messages = useStore(feedbackScreenMessages)

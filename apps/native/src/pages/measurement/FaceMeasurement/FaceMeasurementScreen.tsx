@@ -5,7 +5,7 @@ import { useStore } from '@nanostores/react'
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useNavigation } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { StackNavigationProp } from '@react-navigation/stack'
 import { useTheme } from 'styled-components/native'
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg'
 import { RPPGPreview } from '@health-cv-app/acquisition/react'
@@ -31,7 +31,7 @@ export function FaceMeasurementScreen() {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const { width, height, fontScale } = useWindowDimensions()
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const measurement = useFaceMeasurement()
   const { snapshot, summary, waveformHistory, busy, localError, closeFailed } = measurement
   const elapsedTime = formatFaceMeasurementElapsed(snapshot, measurement.elapsedMillis)

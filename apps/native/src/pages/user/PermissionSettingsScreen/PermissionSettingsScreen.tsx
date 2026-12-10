@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState, ScrollView } from 'react-native'
 import { useStore } from '@nanostores/react'
 import { useFocusEffect, useIsFocused, useNavigation } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { StackNavigationProp } from '@react-navigation/stack'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Circle, Path } from 'react-native-svg'
 import { useTheme } from 'styled-components/native'
@@ -167,7 +167,7 @@ function resolveBackgroundBadge(
 export function PermissionSettingsScreen() {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const isFocused = useIsFocused()
   const messages = useStore(permissionMessages)
   const { showModal, showToast } = useFeedback()

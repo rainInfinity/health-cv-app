@@ -7,7 +7,7 @@ import { FileSystem } from 'react-native-file-access'
 import { useMutation } from '@tanstack/react-query'
 import { useStore } from '@nanostores/react'
 import { useNavigation } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { StackNavigationProp } from '@react-navigation/stack'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from 'styled-components/native'
 import type { Req, Rsp } from '@health-cv-app/cloud-client'
@@ -80,7 +80,7 @@ async function resolvePickedFileSize(asset: ImagePicker.ImagePickerAsset): Promi
 export function ProfileAccountScreen() {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const services = useAppServices()
   const authState = useAuthState()
   const messages = useStore(profileMessages)

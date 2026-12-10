@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowRight, Eye, EyeOff, ShieldCheck, XinmuLogo } from '@/sh
 import { Text, View } from 'react-native'
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 import { useNavigation } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { StackNavigationProp } from '@react-navigation/stack'
 import { useTheme } from 'styled-components/native'
 
 import { feedbackMessages } from '@/app/i18n/feedbackMessages'
@@ -53,7 +53,7 @@ export interface AuthScreenProps {
 /** 渲染登录或注册表单，包含默认未勾选的圆形协议复选框与未勾选快捷确认弹窗。 */
 export function AuthScreen({ mode, initialUsername = '' }: AuthScreenProps) {
   const theme = useTheme()
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const services = useAppServices()
   const messages = useStore(authMessages)
   const sharedMessages = useStore(feedbackMessages)

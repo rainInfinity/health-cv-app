@@ -16,14 +16,14 @@ import { FingertipResultInterpretations } from './FingertipResultInterpretations
 import { ReportWaveform } from '@/pages/measurement/ReportWaveform'
 import { useMeasurementReport } from './useMeasurementReport'
 import { Disclaimer, Header, HeaderButton, HeaderTitle, LogoSlot, OverviewHeading, QualityNote, ReportBackground, Screen } from './styles'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { StackNavigationProp } from '@react-navigation/stack'
 import { MeasurementFailure } from '@/pages/measurement/MeasurementFailure'
 import { LoadingIndicator } from '@/shared/components/LoadingIndicator'
 
 /** 使用现有根栈返回，不建立独立导航容器，也不重新准备采集轮次。 */
 export function FingertipResultsScreen() {
   const messages = useStore(fingertipResultsMessages)
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList, 'FingertipResults'>>()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList, 'FingertipResults'>>()
   const route = useRoute<RouteProp<RootStackParamList, 'FingertipResults'>>()
   const { task, report, error, refresh } = useMeasurementReport(route.params.taskId)
   const failed = report?.state === 'all_failed' || report?.state === 'task_failed'

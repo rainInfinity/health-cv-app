@@ -1,7 +1,7 @@
 /** 所有产品入口共享身份、健康资料五项必填完善度与目录门控；登录完成不隐式启动设备。 */
 import { createElement, useCallback, useRef } from 'react'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { StackNavigationProp } from '@react-navigation/stack'
 import type { Rsp } from '@health-cv-app/cloud-client'
 import { appServices } from '../bootstrap'
 import { feedbackMessages } from '../i18n/feedbackMessages'
@@ -26,7 +26,7 @@ export function useMeasurementAccess(): (
   method: ProductMeasurementMethod,
   options?: MeasurementAccessOptions,
 ) => Promise<boolean> {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const { showToast, showModal } = useFeedback()
   const focused = useRef(false)
   const pending = useRef<Promise<boolean> | null>(null)

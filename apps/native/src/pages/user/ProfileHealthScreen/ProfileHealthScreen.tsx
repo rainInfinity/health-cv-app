@@ -5,7 +5,7 @@ import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, type TextInput } 
 import { useMutation } from '@tanstack/react-query'
 import { useStore } from '@nanostores/react'
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { StackNavigationProp } from '@react-navigation/stack'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from 'styled-components/native'
 import type { Req, Rsp } from '@health-cv-app/cloud-client'
@@ -250,7 +250,7 @@ function TriStateHistorySegment({
 export function ProfileHealthScreen() {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const route = useRoute<RouteProp<RootStackParamList, 'ProfileHealth'>>()
   const flow = route.params?.flow
   const isStrictRequired = flow?.mode === 'guide' || flow?.mode === 'gate'

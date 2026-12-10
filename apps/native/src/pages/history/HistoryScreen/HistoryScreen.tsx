@@ -5,7 +5,7 @@ import { Animated, Easing, View } from 'react-native'
 import { useIsFocused } from '@react-navigation/native'
 import type { CompositeScreenProps } from '@react-navigation/native'
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs'
-import type { NativeStackScreenProps } from '@react-navigation/native-stack'
+import type { StackScreenProps } from '@react-navigation/stack'
 import { useStore } from '@nanostores/react'
 import { useTheme } from 'styled-components/native'
 import Svg, { Path } from 'react-native-svg'
@@ -57,7 +57,7 @@ type Overlay = 'metrics' | 'calendar' | null
 
 type HistoryScreenProps = CompositeScreenProps<
   BottomTabScreenProps<ProductTabParamList, 'History'>,
-  NativeStackScreenProps<RootStackParamList>
+  StackScreenProps<RootStackParamList>
 >
 
 /** 原生 SVG 的日期入口图标，沿用共享线性图标线宽与主题色。 */

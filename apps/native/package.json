@@ -1,6 +1,6 @@
 {
   "name": "@health-cv-app/native",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "main": "index.ts",
   "dependencies": {
     "@health-cv-app/acquisition": "workspace:*",
@@ -12,7 +12,7 @@
     "@react-native-community/netinfo": "12.0.1",
     "@react-navigation/bottom-tabs": "^7.21.0",
     "@react-navigation/native": "^7.5.0",
-    "@react-navigation/native-stack": "^7.20.0",
+    "@react-navigation/stack": "^7.12.3",
     "@tanstack/react-query": "^5.104.1",
     "@wuba/react-native-echarts": "3.1.1",
     "css-to-react-native": "^3.2.0",
@@ -32,6 +32,7 @@
     "react": "19.2.3",
     "react-native": "0.86.3",
     "react-native-file-access": "^4.0.4",
+    "react-native-gesture-handler": "~2.32.0",
     "react-native-mmkv": "^4.3.2",
     "react-native-nitro-modules": "^0.37.1",
     "react-native-safe-area-context": "~5.7.0",

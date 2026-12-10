@@ -5,7 +5,7 @@ import { AppState, Platform } from 'react-native'
 import type { LayoutChangeEvent } from 'react-native'
 import { useFocusEffect, useNavigation, usePreventRemove } from '@react-navigation/native'
 import type { NavigationAction } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { StackNavigationProp } from '@react-navigation/stack'
 import { createRPPGClient } from '@health-cv-app/acquisition'
 import type { RPPGClient, RPPGSnapshot } from '@health-cv-app/acquisition'
 import { createAcquisitionLeaveGuard } from '@/app/navigation/acquisitionLeaveGuard'
@@ -39,7 +39,7 @@ function errorCode(error: unknown): string {
 
 /** 保留本页 runtime 所有权；已关闭客户端不再用于新一轮检测。 */
 export function useFaceMeasurement() {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const checkAccess = useMeasurementAccess()
   const [snapshot, setSnapshot] = useState(emptySnapshot)
   const syncViews = useStore(rppgSyncViews)

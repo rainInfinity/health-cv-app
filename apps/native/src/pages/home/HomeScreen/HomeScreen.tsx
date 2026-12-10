@@ -5,7 +5,7 @@ import { useStore } from '@nanostores/react'
 import { ArrowRight, ChevronRight, HealthIndicatorArtwork, XinmuLogo } from '@/shared/graphics'
 import { Pressable, RefreshControl, useWindowDimensions, View } from 'react-native'
 import { useNavigation } from '@react-navigation/native'
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
+import type { StackNavigationProp } from '@react-navigation/stack'
 import { useTheme } from 'styled-components/native'
 
 import { useAuthState } from '@/app/auth/useAuthState'
@@ -42,7 +42,7 @@ function formatMeasuredAt(value: string | null, emptyLabel: string): string {
 export function HomeScreen() {
   const theme = useTheme()
   const { width: windowWidth } = useWindowDimensions()
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const authState = useAuthState()
   const messages = useStore(homeMessages)
   const latest = useLatestHealth()
