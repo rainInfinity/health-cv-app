@@ -1,4 +1,5 @@
 /** 无卡片全宽平铺统计布局与区间分布标尺样式。 */
+import { Animated } from 'react-native'
 import styled from 'styled-components/native'
 
 export const StatisticsContainer = styled.View`
@@ -55,8 +56,9 @@ export const RangeTrack = styled.View`
   background-color: rgba(38, 38, 38, 0.08);
 `
 
-export const RangeDot = styled.View<{ $borderColor: string }>`
+export const RangeDot = styled(Animated.View)<{ $borderColor: string }>`
   position: absolute;
+  left: 0;
   top: -3px;
   width: 12px;
   height: 12px;

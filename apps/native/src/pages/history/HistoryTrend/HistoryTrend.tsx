@@ -26,6 +26,7 @@ import { AppText } from '@/shared/components/AppText'
 import { formatBeijingDateTime } from '@/shared/dateTime'
 import { classifyHistoryReading, formatHistoryNumber } from '../historyModel'
 import type {
+  HistoryMetric,
   HistoryNormalRange,
   HistoryRange,
   HistoryReadingStatus,
@@ -57,6 +58,8 @@ type TrendOption = ComposeOption<
 
 /** 当前筛选结果的纯展示输入，不承担认证、查询或医学判断。 */
 export interface HistoryTrendProps {
+  /** 当前展示的健康指标；用于区分同指标平滑更新与跨指标从左向右描线入场。 */
+  metric: HistoryMetric
   /** 图内左上角展示的趋势标题，如「血压趋势」。 */
   title: string
   /** 按测量时间正序排列的实际区间记录，不补零或补造日期。 */
@@ -85,6 +88,8 @@ export interface HistoryTrendProps {
   accessibilityLabel: string
   /** 图例显隐操作的无障碍说明。 */
   legendAccessibility: string
+  /** 外层处于加载浮层期间暂停交互并立即撤下已打开的点位提示。 */
+  suspended?: boolean
 }
 
 /** 将六位十六进制颜色转为 rgba 字符串，避免原生 SVG 渲染器忽略八位十六进制透明度。 */
@@ -168,7 +173,7 @@ export function HistoryTrend(props: HistoryTrendProps) {
     /** 浮层自然尺寸，首次测量前不显示。 */
     size: { width: number; height: number } | null
   } | null>(null)
-  const selectionKey = JSON.stringify([props.range.from, props.range.to, props.records.map((record) => record.id), props.labels])
+  const selectionKey = JSON.stringify([props.metric, props.range.from, props.range.to, props.records.map((record) => record.id), props.labels])
   const [legendState, setLegendState] = useState<{ selectionKey: string; hidden: readonly number[] }>({ selectionKey, hidden: [] })
   const hidden = legendState.selectionKey === selectionKey ? legendState.hidden : []
   const lastPoint = useRef<number | null>(null)
@@ -214,6 +219,15 @@ export function HistoryTrend(props: HistoryTrendProps) {
   useEffect(() => {
     setLegendState((previous) => previous.selectionKey === selectionKey ? previous : { selectionKey, hidden: [] })
   }, [selectionKey])
+
+  useEffect(() => {
+    if (!props.suspended) return
+    chart.current?.dispatchAction({ type: 'downplay' })
+    chart.current?.dispatchAction({ type: 'hideTip' })
+    lastPoint.current = null
+    touch.current = null
+    setReading(null)
+  }, [props.suspended])
 
   const option = useMemo<TrendOption>(() => {
     const singleSeries = props.labels.length === 1
@@ -339,7 +353,7 @@ export function HistoryTrend(props: HistoryTrendProps) {
         }
 
         return {
-          id: `history-${component}`,
+          id: `history-${props.metric}-${component}`,
           name: label,
           type: 'line' as const,
           data: props.records.map((record) => {
@@ -440,7 +454,7 @@ export function HistoryTrend(props: HistoryTrendProps) {
     }
     chart.current.dispatchAction({ type: 'downplay' })
     chart.current.dispatchAction({ type: 'hideTip' })
-    // 首帧沿用原生渐入，后续保留系列身份以执行 ECharts 更新动画并移除旧系列与分段映射。
+    // 首帧沿用原生渐入；后续同指标复用系列做平滑过渡，跨指标更换系列 ID 触发从左向右描线入场。
     chart.current.setOption(
       { ...option, animationDuration: rendered.current ? 350 : 0 },
       { replaceMerge: ['series', 'visualMap'] },
@@ -498,8 +512,8 @@ export function HistoryTrend(props: HistoryTrendProps) {
     showReading(start.x + event.nativeEvent.pageX - start.pageX)
   }
 
-  // 同一帧即撤下旧筛选或旧尺寸的内容，不等待图表更新 effect。
-  const activeReading = reading?.option === option && reading.width === width ? reading : null
+  // 同一帧即撤下旧筛选、旧尺寸或加载挂起期间的内容，不等待图表更新 effect。
+  const activeReading = !props.suspended && reading?.option === option && reading.width === width ? reading : null
   const record = activeReading ? props.records[activeReading.index] : null
   const tooltipSize = activeReading?.size
   const tooltipLeft = activeReading && tooltipSize

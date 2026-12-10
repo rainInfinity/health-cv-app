@@ -31,13 +31,6 @@ export const ActionRow = styled.View`
   flex-shrink: 0;
 `
 
-export const Scrim = styled.Pressable`
-  flex: 1;
-  background-color: rgba(38, 38, 38, 0.32);
-  justify-content: center;
-  padding: ${({ theme }) => `${theme.spacing.xl}px ${theme.spacing.md}px`};
-`
-
 export const ChoiceList = styled.View`
   gap: 10px;
 `

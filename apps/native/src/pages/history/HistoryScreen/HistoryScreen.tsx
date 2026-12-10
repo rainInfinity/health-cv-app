@@ -39,7 +39,9 @@ import {
 import type { HistoryMetric, HistoryRange, HistoryRecord, HistoryRecordTargetRoute } from '../historyModel'
 import { useHistoryInterval } from '../useHistoryInterval'
 import {
+  ContentStage,
   Empty,
+  LoadingOverlay,
   PeriodButton,
   PeriodHighlight,
   PeriodLabel,
@@ -52,6 +54,24 @@ import {
   TextButton,
   ViewAllButton,
 } from './styles'
+
+/** 同一已登录会话内保留的上次有效趋势内容快照，避免加载浮层出现时卸载图表与统计实例。 */
+interface RetainedHistorySnapshot {
+  /** 已登录用户标识，退出或换号时立即失效。 */
+  userId: number
+  /** 对应筛选条件。 */
+  filter: ReturnType<typeof initialHistoryFilter>
+  /** 对应完整区间的投影视图。 */
+  view: ReturnType<typeof selectHistoryView>
+  /** 各读数组件名称。 */
+  labels: readonly string[]
+  /** 指标单位。 */
+  unit: string
+  /** 图表纵轴边界。 */
+  domain: readonly [number, number, number]
+  /** 图内趋势标题。 */
+  trendTitle: string
+}
 
 type Overlay = 'metrics' | 'calendar' | null
 
@@ -84,8 +104,12 @@ export function HistoryScreen({ route, navigation }: HistoryScreenProps) {
   const auth = useAuthState()
   const focused = useIsFocused()
   const [filter, setFilter] = useState(initialHistoryFilter)
+  const [metricSnapToken, setMetricSnapToken] = useState(0)
   const [overlay, setOverlay] = useState<Overlay>(null)
   const [periodWidth, setPeriodWidth] = useState(0)
+  const [viewportHeight, setViewportHeight] = useState(0)
+  const [stageTop, setStageTop] = useState<number | null>(null)
+  const scrollOffsetRef = useRef(0)
   const periodStep = (periodWidth - 4) / 4
   const slider = useRef(new Animated.Value(1)).current
   const [labelOpacity] = useState(() =>
@@ -121,6 +145,7 @@ export function HistoryScreen({ route, navigation }: HistoryScreenProps) {
   useEffect(() => {
     if (route.params?.metric === undefined) return
     const { metric, day } = route.params
+    setMetricSnapToken((token) => token + 1)
     setFilter((current) =>
       day ? { metric: metric!, period: 1, anchor: day, from: day, to: day } : { ...current, metric: metric! },
     )
@@ -182,12 +207,59 @@ export function HistoryScreen({ route, navigation }: HistoryScreenProps) {
 
   const failed = Boolean(interval.error && !view.complete)
   const isEmpty = !loading && (!view.complete || view.all.length === 0)
+  const retainedRef = useRef<RetainedHistorySnapshot | null>(null)
+
+  // 认证失效、请求失败或新区间为空时立即清空保留快照；仅在同一已登录会话内刷新／切筛选加载期保留底层视图。
+  if (auth.status !== 'authenticated' || failed || (!loading && isEmpty)) {
+    retainedRef.current = null
+  } else if (!loading && !isEmpty && view.complete && view.all.length > 0) {
+    retainedRef.current = {
+      userId: auth.userId,
+      filter,
+      view,
+      labels,
+      unit,
+      domain,
+      trendTitle,
+    }
+  } else if (retainedRef.current != null && retainedRef.current.userId !== auth.userId) {
+    retainedRef.current = null
+  }
+
+  const activeSnapshot = !loading && !isEmpty
+    ? retainedRef.current
+    : loading
+      ? retainedRef.current
+      : null
+
+  // 加载浮层按 ScrollView 当前可视窗口与筛选栏下沿位置纵向居中，不依赖内容区自身高度变化，避免短页面免责声明卸载时跳动。
+  const LOADING_SPINNER_SIZE = 36
+  let overlaySpinnerTop: number | null = null
+  if (viewportHeight > 0 && stageTop != null) {
+    const visibleTop = Math.max(0, scrollOffsetRef.current - stageTop)
+    const visibleBottom = Math.max(
+      visibleTop + LOADING_SPINNER_SIZE,
+      scrollOffsetRef.current + viewportHeight - stageTop,
+    )
+    const centeredTop = Math.round((visibleTop + visibleBottom - LOADING_SPINNER_SIZE) / 2)
+    overlaySpinnerTop = Math.max(24, centeredTop)
+  }
 
   return (
     <>
       <PageContainer
         backgroundVariant="home"
         edges={['top', 'left', 'right']}
+        onLayout={(event) => {
+          const nextHeight = Math.round(event.nativeEvent.layout.height)
+          if (nextHeight > 0 && nextHeight !== viewportHeight) {
+            setViewportHeight(nextHeight)
+          }
+        }}
+        onScroll={(event) => {
+          scrollOffsetRef.current = event.nativeEvent.contentOffset.y
+        }}
+        scrollEventThrottle={32}
         contentContainerStyle={{
           paddingTop: 12,
           paddingHorizontal: theme.layout.pageGutter,
@@ -202,6 +274,7 @@ export function HistoryScreen({ route, navigation }: HistoryScreenProps) {
           expanded={overlay === 'metrics'}
           onOpenSheet={() => setOverlay('metrics')}
           onSelectMetric={chooseMetric}
+          snapToken={metricSnapToken}
         />
         <PeriodTrack onLayout={(event) => setPeriodWidth(event.nativeEvent.layout.width)}>
           {periodWidth > 0 && (
@@ -280,11 +353,105 @@ export function HistoryScreen({ route, navigation }: HistoryScreenProps) {
           )}
         </Row>
 
-        {loading ? (
+        {activeSnapshot != null ? (
+          <ContentStage
+            onLayout={(event) => {
+              const nextY = Math.round(event.nativeEvent.layout.y)
+              setStageTop((prev) => (prev === nextY ? prev : nextY))
+            }}
+          >
+            <View
+              style={{ opacity: loading ? 0.35 : 1 }}
+              pointerEvents={loading ? 'none' : 'auto'}
+              accessibilityElementsHidden={loading}
+              importantForAccessibility={loading ? 'no-hide-descendants' : 'auto'}
+            >
+              {activeSnapshot.filter.metric !== 'diabetesRisk' && focused && (
+                <HistoryTrend
+                  metric={activeSnapshot.filter.metric}
+                  title={activeSnapshot.trendTitle}
+                  records={activeSnapshot.view.records}
+                  statistics={activeSnapshot.view.statistics}
+                  normalRanges={HISTORY_NORMAL_RANGES[activeSnapshot.filter.metric]}
+                  range={activeSnapshot.filter}
+                  labels={activeSnapshot.labels}
+                  unit={activeSnapshot.unit}
+                  domain={activeSnapshot.domain}
+                  averageLabel={messages.averageShort}
+                  maximumLabel={messages.maximum}
+                  minimumLabel={messages.minimum}
+                  combinedLabel={messages.combinedExtreme}
+                  accessibilityLabel={messages.chartAccessibility}
+                  legendAccessibility={messages.legendAccessibility}
+                  suspended={loading}
+                />
+              )}
+              {activeSnapshot.filter.metric !== 'diabetesRisk' && activeSnapshot.view.statistics.length > 0 && (
+                <HistoryStatistics
+                  metric={activeSnapshot.filter.metric}
+                  statistics={activeSnapshot.view.statistics}
+                  normalRanges={HISTORY_NORMAL_RANGES[activeSnapshot.filter.metric]}
+                  labels={activeSnapshot.labels}
+                  unit={activeSnapshot.unit}
+                  averagePrefix={messages.average}
+                  rangeDistributionLabel={messages.rangeDistribution}
+                  normalRangePrefix={messages.normalRange}
+                />
+              )}
+              <HistoryQuickMeasure metric={activeSnapshot.filter.metric} focused={focused} />
+              <RecordsHeader>
+                <RecordsHeading>
+                  <AppText style={{ fontSize: 16, lineHeight: 24, fontWeight: '500' }}>
+                    {activeSnapshot.filter.metric === 'diabetesRisk'
+                      ? messages.recentAssessments
+                      : messages.recentMeasurements}
+                  </AppText>
+                  <AppText variant="caption" tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
+                    {messages.recentCountSummary({
+                      recent: activeSnapshot.view.recent.length,
+                      total: activeSnapshot.view.all.length,
+                    })}
+                  </AppText>
+                </RecordsHeading>
+                <ViewAllButton
+                  accessibilityRole="button"
+                  onPress={handleOpenAllRecords}
+                  style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })}
+                >
+                  <AppText variant="caption" style={{ color: theme.colors.brand.action }}>
+                    {messages.viewAll}
+                  </AppText>
+                  <ChevronRight size={16} color={theme.colors.brand.action} />
+                </ViewAllButton>
+              </RecordsHeader>
+              <RecordsList>
+                {activeSnapshot.view.recent.map((record) => (
+                  <HistoryRecordCard
+                    key={record.id}
+                    record={record}
+                    unit={activeSnapshot.unit}
+                    onOpenDetail={handleOpenDetail}
+                  />
+                ))}
+              </RecordsList>
+            </View>
+            {loading && (
+              <LoadingOverlay
+                pointerEvents="auto"
+                accessibilityRole="progressbar"
+                style={overlaySpinnerTop == null ? { justifyContent: 'center' } : undefined}
+              >
+                <View style={overlaySpinnerTop != null ? { marginTop: overlaySpinnerTop } : undefined}>
+                  <LoadingIndicator size={LOADING_SPINNER_SIZE} />
+                </View>
+              </LoadingOverlay>
+            )}
+          </ContentStage>
+        ) : loading ? (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
             <LoadingIndicator size={36} />
           </View>
-        ) : isEmpty ? (
+        ) : (
           <Empty style={{ flex: 1 }}>
             <AppText style={{ fontSize: 16, lineHeight: 24, fontWeight: '500', textAlign: 'center' }}>
               {failed ? messages.loadFailed : emptyMessage}
@@ -305,70 +472,6 @@ export function HistoryScreen({ route, navigation }: HistoryScreenProps) {
               <ArrowRight size={16} color={theme.colors.brand.action} />
             </TextButton>
           </Empty>
-        ) : (
-          <>
-            {filter.metric !== 'diabetesRisk' && focused && (
-              <HistoryTrend
-                title={trendTitle}
-                records={view.records}
-                statistics={view.statistics}
-                normalRanges={HISTORY_NORMAL_RANGES[filter.metric]}
-                range={filter}
-                labels={labels}
-                unit={unit}
-                domain={domain}
-                averageLabel={messages.averageShort}
-                maximumLabel={messages.maximum}
-                minimumLabel={messages.minimum}
-                combinedLabel={messages.combinedExtreme}
-                accessibilityLabel={messages.chartAccessibility}
-                legendAccessibility={messages.legendAccessibility}
-              />
-            )}
-            {filter.metric !== 'diabetesRisk' && view.statistics.length > 0 && (
-              <HistoryStatistics
-                metric={filter.metric}
-                statistics={view.statistics}
-                normalRanges={HISTORY_NORMAL_RANGES[filter.metric]}
-                labels={labels}
-                unit={unit}
-                averagePrefix={messages.average}
-                rangeDistributionLabel={messages.rangeDistribution}
-                normalRangePrefix={messages.normalRange}
-              />
-            )}
-            <HistoryQuickMeasure metric={filter.metric} focused={focused} />
-            <RecordsHeader>
-              <RecordsHeading>
-                <AppText style={{ fontSize: 16, lineHeight: 24, fontWeight: '500' }}>
-                  {filter.metric === 'diabetesRisk' ? messages.recentAssessments : messages.recentMeasurements}
-                </AppText>
-                <AppText variant="caption" tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
-                  {messages.recentCountSummary({ recent: view.recent.length, total: view.all.length })}
-                </AppText>
-              </RecordsHeading>
-              <ViewAllButton
-                accessibilityRole="button"
-                onPress={handleOpenAllRecords}
-                style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })}
-              >
-                <AppText variant="caption" style={{ color: theme.colors.brand.action }}>
-                  {messages.viewAll}
-                </AppText>
-                <ChevronRight size={16} color={theme.colors.brand.action} />
-              </ViewAllButton>
-            </RecordsHeader>
-            <RecordsList>
-              {view.recent.map((record) => (
-                <HistoryRecordCard
-                  key={record.id}
-                  record={record}
-                  unit={unit}
-                  onOpenDetail={handleOpenDetail}
-                />
-              ))}
-            </RecordsList>
-          </>
         )}
 
         {!loading && !failed && (

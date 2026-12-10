@@ -10,15 +10,6 @@ export const CardFrame = styled.View`
   overflow: hidden;
 `
 
-export const PressableRow = styled.Pressable`
-  min-height: 68px;
-  padding: 12px 16px;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-`
-
 export const StaticRow = styled.View`
   min-height: 68px;
   padding: 12px 16px;

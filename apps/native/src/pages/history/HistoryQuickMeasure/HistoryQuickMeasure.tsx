@@ -1,7 +1,7 @@
 /** 趋势页快速检测入口；复用统一测量门控与设备跳过偏好，心率支持面部／指尖二选一。 */
 
 import { useEffect, useState } from 'react'
-import { Modal, useWindowDimensions } from 'react-native'
+import { useWindowDimensions } from 'react-native'
 import { useNavigation } from '@react-navigation/native'
 import type { StackNavigationProp } from '@react-navigation/stack'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -13,6 +13,7 @@ import { useMeasurementAccess } from '@/app/measurement/useMeasurementAccess'
 import type { MeasurementRouteParams, RootStackParamList } from '@/app/navigation/types'
 import { measurementGuideSkipped } from '@/app/preferences'
 import { AppText } from '@/shared/components/AppText'
+import { CenteredModal } from '@/shared/components/CenteredModal'
 import {
   DialogCloseButton,
   DialogCloseCircle,
@@ -30,7 +31,6 @@ import {
   ChoiceList,
   CopyRow,
   QuickMeasureButton,
-  Scrim,
 } from './styles'
 
 /** 快速检测入口属性。 */
@@ -68,8 +68,8 @@ export function HistoryQuickMeasure({ metric, focused }: HistoryQuickMeasureProp
   async function startMeasurement(entry: MeasurementRouteParams, fromChoiceModal = false) {
     if (fromChoiceModal) {
       setChoiceVisible(false)
-      // 等待本地二选一 Modal 关闭后再可能弹出全局拦截 Modal，避免 Android 连续弹窗冲突。
-      await new Promise((resolve) => setTimeout(resolve, 80))
+      // 等待本地二选一 Modal 退场卸载后再可能弹出全局拦截 Modal，避免 Android 连续弹窗冲突。
+      await new Promise((resolve) => setTimeout(resolve, 180))
     } else {
       setChoiceVisible(false)
     }
@@ -126,22 +126,20 @@ export function HistoryQuickMeasure({ metric, focused }: HistoryQuickMeasureProp
         </ActionRow>
       </QuickMeasureButton>
 
-      <Modal
+      <CenteredModal
         visible={focused && choiceVisible}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
+        immediateHide={!focused}
+        dismissOnBackdrop
         onRequestClose={() => setChoiceVisible(false)}
+        contentContainerStyle={{
+          paddingTop: insets.top + theme.spacing.xl,
+          paddingBottom: insets.bottom + theme.spacing.xl,
+        }}
       >
-        <Scrim
-          onPress={() => setChoiceVisible(false)}
-          style={{ paddingTop: insets.top + theme.spacing.xl, paddingBottom: insets.bottom + theme.spacing.xl }}
+        <DialogSurface
+          style={[theme.surfaceElevation.overlay, { gap: 12 }]}
+          accessibilityViewIsModal
         >
-          <DialogSurface
-            style={[theme.surfaceElevation.overlay, { gap: 12 }]}
-            onStartShouldSetResponder={() => true}
-            accessibilityViewIsModal
-          >
             <DialogCloseButton
               accessibilityRole="button"
               accessibilityLabel={messages.close}
@@ -207,9 +205,8 @@ export function HistoryQuickMeasure({ metric, focused }: HistoryQuickMeasureProp
                 <ChevronRight size={16} color={theme.colors.brand.action} />
               </ChoiceCard>
             </ChoiceList>
-          </DialogSurface>
-        </Scrim>
-      </Modal>
+        </DialogSurface>
+      </CenteredModal>
     </>
   )
 }

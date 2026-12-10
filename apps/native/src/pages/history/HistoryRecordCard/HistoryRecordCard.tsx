@@ -2,6 +2,7 @@
 
 import { useTheme } from 'styled-components/native'
 import { AppText } from '@/shared/components/AppText'
+import { PressableScale } from '@/shared/components/PressableScale'
 import { ChevronRight } from '@/shared/graphics'
 import { formatBeijingDateTime } from '@/shared/dateTime'
 import {
@@ -15,7 +16,6 @@ import {
   ChevronSpacer,
   DateColumn,
   MetaRow,
-  PressableRow,
   ReadingColumn,
   SourceTagBadge,
   StaticRow,
@@ -110,19 +110,24 @@ export function HistoryRecordCard({ record, unit, showYear = false, onOpenDetail
     </>
   )
 
+  if (targetRoute && onOpenDetail) {
+    return (
+      <PressableScale
+        activeScale={0.985}
+        activeOpacity={0.92}
+        accessibilityRole="button"
+        onPress={() => onOpenDetail(targetRoute, record)}
+      >
+        <CardFrame>
+          <StaticRow>{content}</StaticRow>
+        </CardFrame>
+      </PressableScale>
+    )
+  }
+
   return (
     <CardFrame>
-      {targetRoute && onOpenDetail ? (
-        <PressableRow
-          accessibilityRole="button"
-          onPress={() => onOpenDetail(targetRoute, record)}
-          style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })}
-        >
-          {content}
-        </PressableRow>
-      ) : (
-        <StaticRow>{content}</StaticRow>
-      )}
+      <StaticRow>{content}</StaticRow>
     </CardFrame>
   )
 }

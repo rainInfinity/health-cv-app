@@ -1,10 +1,11 @@
 /** 无卡片全宽平铺统计与基于 SVG 的分段渐变区间分布标尺；血压按两行全宽堆叠。 */
 
-import { useId, useState } from 'react'
-import { View } from 'react-native'
+import { useEffect, useId, useRef, useState } from 'react'
+import { Animated, Easing } from 'react-native'
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
 import { useTheme } from 'styled-components/native'
 import { AppText } from '@/shared/components/AppText'
+import { useReducedMotion } from '@/shared/motion'
 import {
   classifyHistoryReading,
   computeHistoryMeterBounds,
@@ -57,6 +58,7 @@ interface GradientStop {
 }
 
 const WARM_TRANSITION_COLOR = '#EE9F6E'
+const METER_TRANSITION_MS = 350
 
 /** 计算平滑分段渐变的 SVG 停靠点，与设计稿偏低／正常／偏高渐变色带一致。 */
 function buildRangeGradientStops(
@@ -122,7 +124,7 @@ function buildRangeGradientStops(
   return stops
 }
 
-/** 单条区间分布标尺；按实测宽度绘制分段渐变条与均值落点。 */
+/** 单条区间分布标尺；按实测宽度绘制分段渐变条与均值落点，并在筛选切换时执行 350ms 原生驱动过渡。 */
 function DistributionMeter({
   metric,
   componentIndex,
@@ -143,6 +145,7 @@ function DistributionMeter({
   normalRangePrefix: string
 }) {
   const theme = useTheme()
+  const reducedMotion = useReducedMotion()
   const [trackWidth, setTrackWidth] = useState(0)
   const gradientId = `hist-range-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
 
@@ -177,9 +180,120 @@ function DistributionMeter({
       high: theme.colors.accent.rose,
     })
 
+  const lastStopsRef = useRef<readonly GradientStop[]>([
+    { offset: '0%', color: normalStart },
+    { offset: '100%', color: normalEnd },
+  ])
+  if (stops.length > 0) {
+    lastStopsRef.current = stops
+  }
+  const activeStops = stops.length > 0 ? stops : lastStopsRef.current
+  const startCapColor = activeStops[0]?.color ?? normalStart
+  const endCapColor = activeStops[activeStops.length - 1]?.color ?? normalEnd
+
   const fillLeft = (minPos / 100) * trackWidth
   const fillWidth = Math.max(0, (barWidthPct / 100) * trackWidth)
+  const hasRange = !sameExtreme && fillWidth > 0
   const dotLeft = Math.min(Math.max(0, (avgPos / 100) * trackWidth - 6), Math.max(0, trackWidth - 12))
+
+  // 将范围渐变条拆为左右 6dp 半圆端点与中段缩放体，实现全原生驱动 350ms 滑动且保持两端圆角不变形。
+  const pillWidth = hasRange ? Math.max(6, fillWidth) : 0
+  const pillLeft = hasRange ? Math.min(Math.max(0, fillLeft), Math.max(0, trackWidth - pillWidth)) : dotLeft + 3
+  const pillRight = hasRange ? pillLeft + pillWidth : dotLeft + 9
+  const midWidth = hasRange ? Math.max(0, pillWidth - 6) : 0
+  const targetLeftCapX = hasRange ? pillLeft : dotLeft + 3
+  const targetRightCapX = hasRange ? Math.max(pillLeft, pillRight - 6) : dotLeft + 3
+  const targetMidCenterX = trackWidth > 0
+    ? (hasRange ? (pillLeft + pillRight) / 2 - trackWidth / 2 : dotLeft + 6 - trackWidth / 2)
+    : 0
+  const targetMidScaleX = trackWidth > 0 ? midWidth / trackWidth : 0
+  const targetBarOpacity = hasRange ? 1 : 0
+
+  const dotX = useRef(new Animated.Value(0)).current
+  const leftCapX = useRef(new Animated.Value(0)).current
+  const rightCapX = useRef(new Animated.Value(0)).current
+  const midCenterX = useRef(new Animated.Value(0)).current
+  const midScaleX = useRef(new Animated.Value(0)).current
+  const barOpacity = useRef(new Animated.Value(0)).current
+  const layoutInitializedRef = useRef(false)
+  const animRef = useRef<Animated.CompositeAnimation | null>(null)
+
+  useEffect(() => () => {
+    animRef.current?.stop()
+  }, [])
+
+  useEffect(() => {
+    if (trackWidth <= 0) return
+    animRef.current?.stop()
+    animRef.current = null
+
+    if (!layoutInitializedRef.current || reducedMotion) {
+      layoutInitializedRef.current = true
+      dotX.setValue(dotLeft)
+      leftCapX.setValue(targetLeftCapX)
+      rightCapX.setValue(targetRightCapX)
+      midCenterX.setValue(targetMidCenterX)
+      midScaleX.setValue(targetMidScaleX)
+      barOpacity.setValue(targetBarOpacity)
+      return
+    }
+
+    const anim = Animated.parallel([
+      Animated.timing(dotX, {
+        toValue: dotLeft,
+        duration: METER_TRANSITION_MS,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(leftCapX, {
+        toValue: targetLeftCapX,
+        duration: METER_TRANSITION_MS,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(rightCapX, {
+        toValue: targetRightCapX,
+        duration: METER_TRANSITION_MS,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(midCenterX, {
+        toValue: targetMidCenterX,
+        duration: METER_TRANSITION_MS,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(midScaleX, {
+        toValue: targetMidScaleX,
+        duration: METER_TRANSITION_MS,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(barOpacity, {
+        toValue: targetBarOpacity,
+        duration: METER_TRANSITION_MS,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ])
+    animRef.current = anim
+    anim.start()
+  }, [
+    trackWidth,
+    dotLeft,
+    targetLeftCapX,
+    targetRightCapX,
+    targetMidCenterX,
+    targetMidScaleX,
+    targetBarOpacity,
+    reducedMotion,
+    dotX,
+    leftCapX,
+    rightCapX,
+    midCenterX,
+    midScaleX,
+    barOpacity,
+  ])
 
   const unitSuffix = unit ? ` ${unit}` : ''
   const rangeText = sameExtreme
@@ -206,32 +320,68 @@ function DistributionMeter({
         </AppText>
       </RangeHeader>
       <RangeTrack onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}>
-        {trackWidth > 0 && !sameExtreme && fillWidth > 0 && (
-          <View
-            pointerEvents="none"
-            style={{ position: 'absolute', left: fillLeft, top: 0, width: fillWidth, height: 6 }}
-          >
-            <Svg width={fillWidth} height={6} accessible={false}>
-              <Defs>
-                <LinearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="0%">
-                  {stops.map((stop, idx) => (
-                    <Stop key={`${idx}-${stop.offset}`} offset={stop.offset} stopColor={stop.color} />
-                  ))}
-                </LinearGradient>
-              </Defs>
-              <Rect x={0} y={0} width={fillWidth} height={6} rx={3} ry={3} fill={`url(#${gradientId})`} />
-            </Svg>
-          </View>
-        )}
         {trackWidth > 0 && (
-          <RangeDot
-            pointerEvents="none"
-            $borderColor={dotColor}
-            style={{
-              left: dotLeft,
-              boxShadow: [{ offsetX: 0, offsetY: 1, blurRadius: 3, color: 'rgba(8, 125, 131, 0.22)' }],
-            }}
-          />
+          <>
+            <Animated.View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                width: 6,
+                height: 6,
+                borderRadius: 3,
+                backgroundColor: startCapColor,
+                opacity: barOpacity,
+                transform: [{ translateX: leftCapX }],
+              }}
+            />
+            <Animated.View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                width: 6,
+                height: 6,
+                borderRadius: 3,
+                backgroundColor: endCapColor,
+                opacity: barOpacity,
+                transform: [{ translateX: rightCapX }],
+              }}
+            />
+            <Animated.View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                width: trackWidth,
+                height: 6,
+                opacity: barOpacity,
+                transform: [{ translateX: midCenterX }, { scaleX: midScaleX }],
+              }}
+            >
+              <Svg width="100%" height={6} viewBox="0 0 100 6" preserveAspectRatio="none" accessible={false}>
+                <Defs>
+                  <LinearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="0%">
+                    {activeStops.map((stop, idx) => (
+                      <Stop key={`${idx}-${stop.offset}`} offset={stop.offset} stopColor={stop.color} />
+                    ))}
+                  </LinearGradient>
+                </Defs>
+                <Rect x={0} y={0} width={100} height={6} fill={`url(#${gradientId})`} />
+              </Svg>
+            </Animated.View>
+            <RangeDot
+              pointerEvents="none"
+              $borderColor={dotColor}
+              style={{
+                transform: [{ translateX: dotX }],
+                boxShadow: [{ offsetX: 0, offsetY: 1, blurRadius: 3, color: 'rgba(8, 125, 131, 0.22)' }],
+              }}
+            />
+          </>
         )}
       </RangeTrack>
       <RangeScale accessible={false}>
@@ -275,7 +425,7 @@ export function HistoryStatistics({
         const maxStatus = classifyHistoryReading(statistic.maximum, range)
         const minStatus = classifyHistoryReading(statistic.minimum, range)
         return (
-          <StatisticBlock key={labels[index]}>
+          <StatisticBlock key={index}>
             <AppText variant="label" tone="secondary" style={{ marginBottom: 6 }}>
               {`${averagePrefix}${labels[index]}`}
             </AppText>

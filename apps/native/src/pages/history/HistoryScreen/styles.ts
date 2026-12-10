@@ -93,3 +93,19 @@ export const Empty = styled.View`
   gap: 6px;
   padding: ${({ theme }) => theme.spacing.md}px;
 `
+
+/** 包裹趋势内容与加载浮层，使切换筛选时保留底层图表与统计实例不被卸载。 */
+export const ContentStage = styled.View`
+  position: relative;
+  flex: 1;
+`
+
+/** 覆盖在内容区上方的加载浮层，加载期间拦截底层触摸；加载圈纵向位置由当前可视区域计算。 */
+export const LoadingOverlay = styled.View`
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  align-items: center;
+`
