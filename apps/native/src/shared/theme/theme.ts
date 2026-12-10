@@ -192,7 +192,10 @@ export const lightTheme = {
     }) ?? {},
     overlay: Platform.select<ViewStyle>({
       ios: { shadowColor: colors.text.primary, shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.12, shadowRadius: 28 },
-      android: { elevation: 4, shadowColor: colors.text.primary },
+      // Android 9+ 用 boxShadow 精确映射 Demo，旧 API 回退到原生 elevation。
+      android: Number(Platform.Version) >= 28
+        ? { boxShadow: '0px 8px 28px rgba(38,38,38,0.12)' }
+        : { elevation: 4, shadowColor: colors.text.primary },
       web: { boxShadow: '0 8px 28px rgba(38,38,38,0.12)' },
       default: {},
     }) ?? {},

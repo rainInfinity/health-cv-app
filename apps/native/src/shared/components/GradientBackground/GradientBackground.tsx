@@ -1,5 +1,6 @@
 /** 将浅色主题中的椭圆径向配方绘制为本地 SVG 背景。 */
 
+import { memo } from 'react'
 import { useWindowDimensions } from 'react-native'
 import Svg, { Defs, Ellipse, RadialGradient, Rect, Stop } from 'react-native-svg'
 import { useTheme } from 'styled-components/native'
@@ -21,8 +22,8 @@ function splitAlpha(color: string): { solidColor: string; opacity: number } {
   }
 }
 
-/** 将主题渐变配方绘制为不拦截交互的本地 SVG 背景。 */
-export function GradientBackground({ variant }: GradientBackgroundProps) {
+/** 将主题渐变配方绘制为不拦截交互的本地 SVG 背景；以 memo 避免普通状态更新重复重建全屏 SVG。 */
+export const GradientBackground = memo(function GradientBackground({ variant }: GradientBackgroundProps) {
   const theme = useTheme()
   const { width, height } = useWindowDimensions()
   const recipe = theme.backgrounds[variant]
@@ -77,4 +78,4 @@ export function GradientBackground({ variant }: GradientBackgroundProps) {
       </Svg>
     </GradientSurface>
   )
-}
+})

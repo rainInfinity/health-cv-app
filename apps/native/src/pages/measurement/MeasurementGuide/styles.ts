@@ -2,14 +2,14 @@
 
 import styled from 'styled-components/native'
 import { Animated } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { SafeAreaBox } from '@/shared/components/SafeAreaBox'
 
 export const GuideSurface = styled.View`
   flex: 1;
   background-color: ${({ theme }) => theme.colors.surface.default};
 `
 
-export const GuideSafeArea = styled(SafeAreaView)`
+export const GuideSafeArea = styled(SafeAreaBox)`
   flex: 1;
 `
 

@@ -1,11 +1,11 @@
-/** 托管独立协议同意原生 Modal，支持协议阅读页暂隐恢复、屏蔽系统返回与首次仅浏览跳主页。 */
+/** 托管独立协议同意原生 Modal，支持协议阅读页即时暂隐恢复、缩放渐隐退场与首次仅浏览跳主页。 */
 
 import { useMemo } from 'react'
-import { Modal } from 'react-native'
 import { useStore } from '@nanostores/react'
 import { StackActions, type NavigationContainerRefWithCurrent } from '@react-navigation/native'
 
 import type { RootStackParamList } from '@/app/navigation/types'
+import { CenteredModal } from '@/shared/components/CenteredModal'
 import { useFeedback } from '@/shared/components/FeedbackHost'
 import { LegalConsentDialog } from '@/shared/components/LegalConsentDialog'
 
@@ -43,7 +43,9 @@ export function LegalConsentHost({ navigationRef }: LegalConsentHostProps) {
     ],
   )
 
-  if (!visible || request == null) return null
+  const showModal = visible && request != null
+  // 跳往《用户协议》/《隐私政策》阅读页暂隐时 request 仍存在，须立即收起避免残留遮罩拦截阅读页触摸。
+  const temporarilyHidden = !visible && request != null
 
   /** 跳转至对应独立协议阅读页；当前弹窗在阅读页自动暂隐，返回后原样恢复。 */
   function openLegalDocument(route: 'AboutTerms' | 'AboutPrivacy'): void {
@@ -68,31 +70,32 @@ export function LegalConsentHost({ navigationRef }: LegalConsentHostProps) {
   }
 
   return (
-    <Modal
-      visible
-      transparent
-      animationType="fade"
-      statusBarTranslucent
+    <CenteredModal
+      visible={showModal}
+      immediateHide={temporarilyHidden}
       onRequestClose={blockHardwareBack}
+      contentContainerStyle={{ paddingHorizontal: 0 }}
     >
-      <LegalConsentDialog
-        title={messages.title}
-        leadPrefix={messages.leadPrefix}
-        termsLink={messages.termsLink}
-        leadConnector={messages.leadConnector}
-        privacyLink={messages.privacyLink}
-        leadSuffix={messages.leadSuffix}
-        points={points}
-        browseOnlyNote={messages.browseOnlyNote}
-        agreeLabel={messages.agreeAndContinue}
-        browseOnlyLabel={
-          request.source === 'startup' ? messages.startupBrowseOnly : messages.gateBrowseOnly
-        }
-        onOpenTerms={() => openLegalDocument('AboutTerms')}
-        onOpenPrivacy={() => openLegalDocument('AboutPrivacy')}
-        onAgree={handleAgree}
-        onBrowseOnly={handleBrowseOnly}
-      />
-    </Modal>
+      {request != null ? (
+        <LegalConsentDialog
+          title={messages.title}
+          leadPrefix={messages.leadPrefix}
+          termsLink={messages.termsLink}
+          leadConnector={messages.leadConnector}
+          privacyLink={messages.privacyLink}
+          leadSuffix={messages.leadSuffix}
+          points={points}
+          browseOnlyNote={messages.browseOnlyNote}
+          agreeLabel={messages.agreeAndContinue}
+          browseOnlyLabel={
+            request.source === 'startup' ? messages.startupBrowseOnly : messages.gateBrowseOnly
+          }
+          onOpenTerms={() => openLegalDocument('AboutTerms')}
+          onOpenPrivacy={() => openLegalDocument('AboutPrivacy')}
+          onAgree={handleAgree}
+          onBrowseOnly={handleBrowseOnly}
+        />
+      ) : null}
+    </CenteredModal>
   )
 }

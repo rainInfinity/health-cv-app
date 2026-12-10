@@ -1,10 +1,10 @@
 /** 血压详情使用独立原生安全区，卡片保持白底、细边框及无阴影。 */
-import { SafeAreaView } from 'react-native-safe-area-context'
 import styled from 'styled-components/native'
 import Svg from 'react-native-svg'
 import { AppText } from '@/shared/components/AppText'
+import { SafeAreaBox } from '@/shared/components/SafeAreaBox'
 
-export const Screen = styled(SafeAreaView)`
+export const Screen = styled(SafeAreaBox)`
   flex: 1;
   background-color: ${({ theme }) => theme.colors.brand.subtle};
 `

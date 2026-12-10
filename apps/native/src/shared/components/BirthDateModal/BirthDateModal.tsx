@@ -1,13 +1,15 @@
 /** 出生日期单日选择六行日历弹窗；支持 12 年分页年份／月份切换、清除与禁选未来日期。 */
 
-import { useEffect, useState } from 'react'
-import { Modal, ScrollView, View, useWindowDimensions } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { Animated, Easing, ScrollView, View, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from 'styled-components/native'
 import { ActionButton } from '@/shared/components/ActionButton'
 import { AppText } from '@/shared/components/AppText'
+import { CenteredModal } from '@/shared/components/CenteredModal'
 import { beijingToday } from '@/shared/dateTime'
 import { ArrowLeft, ArrowRight } from '@/shared/graphics'
+import { UI_MOTION, useReducedMotion } from '@/shared/motion'
 import {
   CalendarCell,
   CalendarGrid,
@@ -17,7 +19,6 @@ import {
   CalendarWeekdayCell,
   ClearAction,
   Row,
-  Scrim,
   Sheet,
   SheetHeader,
   SummaryBar,
@@ -106,16 +107,65 @@ export function BirthDateModal({
   const [mode, setMode] = useState<'day' | 'month' | 'year'>('day')
   const [yearPage, setYearPage] = useState(() => Math.floor(Number((value ?? DEFAULT_MONTH).slice(0, 4)) / 12) * 12)
   const [dirty, setDirty] = useState(false)
+  const reducedMotion = useReducedMotion()
+  const gridOpacity = useRef(new Animated.Value(1)).current
+  const gridTranslateX = useRef(new Animated.Value(0)).current
+  const gridTranslateY = useRef(new Animated.Value(0)).current
+  const gridAnimRef = useRef<Animated.CompositeAnimation | null>(null)
+
+  /** 翻月或切换日／月／年视图时为网格区播放 160ms 轻位移淡入，保持六行高度不变。 */
+  function animateGridSwitch(direction: -1 | 0 | 1) {
+    gridAnimRef.current?.stop()
+    if (reducedMotion) {
+      gridOpacity.setValue(1)
+      gridTranslateX.setValue(0)
+      gridTranslateY.setValue(0)
+      return
+    }
+    gridOpacity.setValue(0)
+    gridTranslateX.setValue(direction === 0 ? 0 : direction * 12)
+    gridTranslateY.setValue(direction === 0 ? 6 : 0)
+    const anim = Animated.parallel([
+      Animated.timing(gridOpacity, {
+        toValue: 1,
+        duration: UI_MOTION.calendarSwitchMs,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(gridTranslateX, {
+        toValue: 0,
+        duration: UI_MOTION.calendarSwitchMs,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(gridTranslateY, {
+        toValue: 0,
+        duration: UI_MOTION.calendarSwitchMs,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ])
+    gridAnimRef.current = anim
+    anim.start()
+  }
+
+  useEffect(() => () => {
+    gridAnimRef.current?.stop()
+  }, [])
 
   useEffect(() => {
     if (!visible) return
+    gridAnimRef.current?.stop()
+    gridOpacity.setValue(1)
+    gridTranslateX.setValue(0)
+    gridTranslateY.setValue(0)
     const baseMonth = (value && value <= upperDate ? value : DEFAULT_MONTH).slice(0, 7)
     setDraft(value)
     setMonth(baseMonth)
     setMode('day')
     setYearPage(Math.floor(Number(baseMonth.slice(0, 4)) / 12) * 12)
     setDirty(false)
-  }, [visible, value, upperDate])
+  }, [visible, value, upperDate, gridOpacity, gridTranslateX, gridTranslateY])
 
   const currentYear = Number(month.slice(0, 4))
   const currentMonthNumber = Number(month.slice(5))
@@ -138,14 +188,17 @@ export function BirthDateModal({
     if ((direction === -1 && prevDisabled) || (direction === 1 && nextDisabled)) return
     if (mode === 'year') {
       setYearPage((current) => current + direction * 12)
+      animateGridSwitch(direction)
       return
     }
     if (mode === 'month') {
       const nextYear = Math.max(minYear, Math.min(maxYear, currentYear + direction))
       setMonth(`${nextYear}-${month.slice(5)}`)
+      animateGridSwitch(direction)
       return
     }
     setMonth((current) => shiftMonth(current, direction, minYear, maxMonth))
+    animateGridSwitch(direction)
   }
 
   function handleConfirm() {
@@ -157,9 +210,13 @@ export function BirthDateModal({
   }
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <Scrim onPress={onCancel} style={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }}>
-        <Sheet onStartShouldSetResponder={() => true} accessibilityViewIsModal>
+    <CenteredModal
+      visible={visible}
+      dismissOnBackdrop
+      onRequestClose={onCancel}
+      contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }}
+    >
+      <Sheet style={theme.surfaceElevation.overlay} accessibilityViewIsModal>
           <SheetHeader>
             <AppText
               style={{
@@ -224,6 +281,7 @@ export function BirthDateModal({
                   onPress={() => {
                     setYearPage(Math.floor(currentYear / 12) * 12)
                     setMode((current) => (current === 'year' ? 'day' : 'year'))
+                    animateGridSwitch(0)
                   }}
                   accessibilityRole="button"
                   accessibilityLabel="选择年份"
@@ -238,7 +296,10 @@ export function BirthDateModal({
                 </TextButton>
                 {mode !== 'year' ? (
                   <TextButton
-                    onPress={() => setMode((current) => (current === 'month' ? 'day' : 'month'))}
+                    onPress={() => {
+                      setMode((current) => (current === 'month' ? 'day' : 'month'))
+                      animateGridSwitch(0)
+                    }}
                     accessibilityRole="button"
                     accessibilityLabel="选择月份"
                     accessibilityState={{ selected: mode === 'month' }}
@@ -263,6 +324,12 @@ export function BirthDateModal({
               </TextButton>
             </Row>
 
+            <Animated.View
+              style={{
+                opacity: gridOpacity,
+                transform: [{ translateX: gridTranslateX }, { translateY: gridTranslateY }],
+              }}
+            >
             {mode === 'day' ? (
               <CalendarGrid>
                 <CalendarRow>
@@ -338,6 +405,7 @@ export function BirthDateModal({
                               setMonth(`${currentYear}-${String(optionValue).padStart(2, '0')}`)
                               setMode('day')
                             }
+                            animateGridSwitch(0)
                           }}
                           accessibilityRole="button"
                           accessibilityLabel={`${optionValue}${mode === 'year' ? '年' : '月'}`}
@@ -358,6 +426,7 @@ export function BirthDateModal({
                 ))}
               </CalendarGrid>
             )}
+            </Animated.View>
 
             <Row>
               <View style={{ flex: 1 }}>
@@ -368,8 +437,7 @@ export function BirthDateModal({
               </View>
             </Row>
           </ScrollView>
-        </Sheet>
-      </Scrim>
-    </Modal>
+      </Sheet>
+    </CenteredModal>
   )
 }

@@ -1,9 +1,9 @@
 /** 定义意见反馈页的去卡片化全宽平铺样式与评论回复式历史列表布局。 */
 
-import { SafeAreaView } from 'react-native-safe-area-context'
 import styled from 'styled-components/native'
+import { SafeAreaBox } from '@/shared/components/SafeAreaBox'
 
-export const ScreenSurface = styled(SafeAreaView)`
+export const ScreenSurface = styled(SafeAreaBox)`
   flex: 1;
   background-color: ${({ theme }) => theme.colors.surface.canvas};
 `

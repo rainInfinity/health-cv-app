@@ -1,13 +1,14 @@
 /** 只展示手指放置与相邻后摄移动，不控制设备或覆盖观测。 */
 
 import { useEffect, useRef, useState } from 'react'
-import { Animated, AppState, Easing, Modal, useWindowDimensions } from 'react-native'
+import { Animated, AppState, Easing, useWindowDimensions } from 'react-native'
 import { useStore } from '@nanostores/react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from 'styled-components/native'
 
 import { ActionButton } from '@/shared/components/ActionButton'
 import { AppText } from '@/shared/components/AppText'
+import { CenteredModal } from '@/shared/components/CenteredModal'
 import {
   DialogActions,
   DialogHeader,
@@ -15,7 +16,6 @@ import {
   DialogMessageScroll,
   DialogSurface,
   DialogTitle,
-  Overlay,
 } from '@/shared/components/FeedbackDialog/styles'
 import { FingertipRearCameraArtwork } from '../FingertipRearCameraArtwork'
 import { fingertipMessages } from '../../FingertipMeasurement/fingertipMessages'
@@ -111,9 +111,15 @@ export function FingertipPlacementGuide({ visible, onConfirm, reducedMotion }: F
   }, [visible, foreground, reducedMotion, placeY, placeFeedback, switchX, switchY, switchHand, switchSource, switchTarget, switchArrow])
 
   return (
-    <Modal transparent visible={visible} animationType={reducedMotion ? 'none' : 'fade'} statusBarTranslucent onRequestClose={() => undefined}>
-      <Overlay style={{ paddingTop: insets.top + theme.spacing.xl, paddingBottom: insets.bottom + theme.spacing.xl }}>
-        <DialogSurface accessibilityViewIsModal style={[theme.surfaceElevation.overlay, { maxHeight: availableHeight }]}>
+    <CenteredModal
+      visible={visible}
+      reducedMotion={reducedMotion}
+      contentContainerStyle={{
+        paddingTop: insets.top + theme.spacing.xl,
+        paddingBottom: insets.bottom + theme.spacing.xl,
+      }}
+    >
+      <DialogSurface accessibilityViewIsModal style={[theme.surfaceElevation.overlay, { maxHeight: availableHeight }]}>
           <DialogHeader>
             <DialogTitle $fontScale={fontScale} accessibilityRole="header">{messages.placementGuideTitle}</DialogTitle>
           </DialogHeader>
@@ -141,8 +147,7 @@ export function FingertipPlacementGuide({ visible, onConfirm, reducedMotion }: F
           <DialogActions>
             <ActionButton label={messages.placementGuideConfirm} onPress={onConfirm} />
           </DialogActions>
-        </DialogSurface>
-      </Overlay>
-    </Modal>
+      </DialogSurface>
+    </CenteredModal>
   )
 }

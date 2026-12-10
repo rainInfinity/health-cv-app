@@ -1,15 +1,11 @@
 /** 历史日期区间选择弹窗样式，固定六行日期与正方形日期高亮。 */
 import styled from 'styled-components/native'
 
-export const Scrim = styled.Pressable`
-  flex: 1;
-  background-color: ${({ theme }) => `${theme.colors.text.primary}66`};
-  justify-content: center;
-  padding: ${({ theme }) => theme.spacing.md}px;
-`
-
 export const Sheet = styled.View`
-  max-height: 92%;
+  width: 100%;
+  max-width: 420px;
+  flex-shrink: 1;
+  max-height: 100%;
   border-radius: ${({ theme }) => theme.radius.lg}px;
   border-width: 1px;
   border-color: ${({ theme }) => theme.colors.border.default};

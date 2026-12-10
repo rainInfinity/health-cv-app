@@ -1,12 +1,13 @@
 /** 展示贴胸双图与独立跳过选择，确认只提交偏好，不确认贴胸或开始检测。 */
 import { useEffect, useState } from 'react'
-import { Modal, useWindowDimensions } from 'react-native'
+import { useWindowDimensions } from 'react-native'
 import { useStore } from '@nanostores/react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg'
 import { useTheme } from 'styled-components/native'
 import { ActionButton } from '@/shared/components/ActionButton'
 import { AppText } from '@/shared/components/AppText'
+import { CenteredModal } from '@/shared/components/CenteredModal'
 import {
   DialogActions,
   DialogHeader,
@@ -14,7 +15,6 @@ import {
   DialogMessageScroll,
   DialogSurface,
   DialogTitle,
-  Overlay,
 } from '@/shared/components/FeedbackDialog/styles'
 import { fingertipMessages } from '@/pages/measurement/FingertipMeasurement/fingertipMessages'
 import { bloodPressureMessages } from '../bloodPressureMessages'
@@ -48,9 +48,15 @@ export function ChestPlacementGuide({ visible, onConfirm, storageError, reducedM
   }, [visible])
 
   return (
-    <Modal transparent visible={visible} animationType={reducedMotion ? 'none' : 'fade'} statusBarTranslucent onRequestClose={() => undefined}>
-      <Overlay style={{ paddingTop: insets.top + theme.spacing.xl, paddingBottom: insets.bottom + theme.spacing.xl }}>
-        <DialogSurface accessibilityViewIsModal style={[theme.surfaceElevation.overlay, { maxHeight: availableHeight }]}>
+    <CenteredModal
+      visible={visible}
+      reducedMotion={reducedMotion}
+      contentContainerStyle={{
+        paddingTop: insets.top + theme.spacing.xl,
+        paddingBottom: insets.bottom + theme.spacing.xl,
+      }}
+    >
+      <DialogSurface accessibilityViewIsModal style={[theme.surfaceElevation.overlay, { maxHeight: availableHeight }]}>
           <DialogHeader>
             <DialogTitle $fontScale={fontScale} accessibilityRole="header">{messages.chestGuideTitle}</DialogTitle>
           </DialogHeader>
@@ -77,8 +83,7 @@ export function ChestPlacementGuide({ visible, onConfirm, storageError, reducedM
             {storageError && <StorageError variant="caption" accessibilityRole="alert">{messages.chestGuideStorageError}</StorageError>}
             <ActionButton label={commonMessages.placementGuideConfirm} onPress={() => onConfirm(skip)} />
           </DialogActions>
-        </DialogSurface>
-      </Overlay>
-    </Modal>
+      </DialogSurface>
+    </CenteredModal>
   )
 }

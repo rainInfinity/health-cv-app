@@ -4,9 +4,14 @@ import styled from 'styled-components/native'
 import { AppText } from '@/shared/components/AppText'
 import { DialogSurface as FeedbackSurface, Overlay as FeedbackOverlay } from '@/shared/components/FeedbackDialog/styles'
 
-/** 强制更新弹窗保留左右 24 dp 外留白，对齐设计稿 update 布局。 */
+/** 强制更新弹窗保留左右 24 dp 外留白，背景遮罩与居中由外层 CenteredModal 统一承载。 */
 export const Overlay = styled(FeedbackOverlay)`
+  flex: 0;
+  flex-shrink: 1;
+  width: 100%;
+  max-height: 100%;
   padding-horizontal: ${({ theme }) => theme.spacing.xl}px;
+  background-color: transparent;
 `
 
 /** 仅覆盖更新表面的间距，不改变普通业务弹窗。 */

@@ -54,46 +54,57 @@ interface FeedbackDialogProps {
   onCancel: () => void
   /** 点击动作时通知宿主，宿主先关闭再执行。 */
   onAction: (action: FeedbackAction) => void
+  /** 是否自带全屏半透明遮罩；在 CenteredModal 内使用时传 false 避免双重遮罩。 */
+  standalone?: boolean
 }
 
 /** 只绘制对话框，不创建全局窗口，允许引导页持有自己的弹层。 */
-export function FeedbackDialog({ options, onCancel, onAction }: FeedbackDialogProps) {
+export function FeedbackDialog({ options, onCancel, onAction, standalone = true }: FeedbackDialogProps) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const { height, fontScale } = useWindowDimensions()
+  const surface = (
+    <DialogSurface
+      accessibilityViewIsModal
+      style={[theme.surfaceElevation.overlay, { maxHeight: Math.max(200, height - insets.top - insets.bottom - theme.spacing.xl * 2) }]}
+    >
+      <DialogCloseButton onPress={onCancel} accessibilityRole="button" accessibilityLabel={options.closeLabel}>
+        {({ pressed }) => (
+          <DialogCloseCircle $pressed={pressed}>
+            <X size={16} color={theme.colors.text.secondary} />
+          </DialogCloseCircle>
+        )}
+      </DialogCloseButton>
+      <DialogHeader $hasClose>
+        <DialogTitle $fontScale={fontScale} accessibilityRole="header">{options.title}</DialogTitle>
+      </DialogHeader>
+      {(options.message != null || options.content != null) && (
+        <DialogMessageScroll
+          style={{ maxHeight: Math.max(96, height * 0.56) }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {options.message != null && (
+            <DialogMessage tone="secondary" $fontScale={fontScale}>{options.message}</DialogMessage>
+          )}
+          {options.content}
+        </DialogMessageScroll>
+      )}
+      <DialogActions>
+        {options.actions.map((action, index) => (
+          <ActionButton key={`${index}-${action.label}`} label={action.label} secondary={!action.primary} onPress={() => onAction(action)} />
+        ))}
+      </DialogActions>
+    </DialogSurface>
+  )
+
+  if (!standalone) return surface
+
   return (
     <Pressable style={{ flex: 1 }} onPress={options.dismissOnBackdrop === false ? undefined : onCancel} accessibilityRole="none">
       <Overlay>
         <Pressable onPress={(event) => event.stopPropagation()} accessibilityRole="none" accessibilityViewIsModal>
-          <DialogSurface style={[theme.surfaceElevation.overlay, { maxHeight: Math.max(200, height - insets.top - insets.bottom - theme.spacing.xl * 2) }]}>
-            <DialogCloseButton onPress={onCancel} accessibilityRole="button" accessibilityLabel={options.closeLabel}>
-              {({ pressed }) => (
-                <DialogCloseCircle $pressed={pressed}>
-                  <X size={16} color={theme.colors.text.secondary} />
-                </DialogCloseCircle>
-              )}
-            </DialogCloseButton>
-            <DialogHeader $hasClose>
-              <DialogTitle $fontScale={fontScale} accessibilityRole="header">{options.title}</DialogTitle>
-            </DialogHeader>
-            {(options.message != null || options.content != null) && (
-              <DialogMessageScroll
-                style={{ maxHeight: Math.max(96, height * 0.56) }}
-                keyboardShouldPersistTaps="handled"
-                showsVerticalScrollIndicator={false}
-              >
-                {options.message != null && (
-                  <DialogMessage tone="secondary" $fontScale={fontScale}>{options.message}</DialogMessage>
-                )}
-                {options.content}
-              </DialogMessageScroll>
-            )}
-            <DialogActions>
-              {options.actions.map((action, index) => (
-                <ActionButton key={`${index}-${action.label}`} label={action.label} secondary={!action.primary} onPress={() => onAction(action)} />
-              ))}
-            </DialogActions>
-          </DialogSurface>
+          {surface}
         </Pressable>
       </Overlay>
     </Pressable>

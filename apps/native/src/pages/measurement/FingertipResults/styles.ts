@@ -1,11 +1,11 @@
 /** 独立结果页使用原生安全区和返回栏，无摄像头、倒计时或产品底栏。 */
 
-import { SafeAreaView } from 'react-native-safe-area-context'
 import styled from 'styled-components/native'
 import Svg from 'react-native-svg'
 import { AppText } from '@/shared/components/AppText'
+import { SafeAreaBox } from '@/shared/components/SafeAreaBox'
 
-export const Screen = styled(SafeAreaView)`
+export const Screen = styled(SafeAreaBox)`
   flex: 1;
   background-color: ${({ theme }) => theme.colors.brand.subtle};
 `

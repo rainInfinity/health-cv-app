@@ -1,13 +1,15 @@
 /** 固定六行日历与年月日切换弹窗；仅在显式选日并确认合法区间后提交。 */
 
-import { useEffect, useState } from 'react'
-import { Modal, ScrollView, View, useWindowDimensions } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { Animated, Easing, ScrollView, View, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useStore } from '@nanostores/react'
 import { useTheme } from 'styled-components/native'
 import { ActionButton } from '@/shared/components/ActionButton'
 import { AppText } from '@/shared/components/AppText'
+import { CenteredModal } from '@/shared/components/CenteredModal'
 import { ArrowLeft, ArrowRight } from '@/shared/graphics'
+import { UI_MOTION, useReducedMotion } from '@/shared/motion'
 import { historyMessages } from '../historyMessages'
 import { calendarMonthCells, isValidHistoryRange, moveCalendarMonth } from '../historyModel'
 import type { HistoryRange } from '../historyModel'
@@ -19,7 +21,6 @@ import {
   CalendarRow,
   CalendarWeekdayCell,
   Row,
-  Scrim,
   Sheet,
   SheetHeader,
   TextButton,
@@ -59,9 +60,58 @@ export function HistoryDateModal({ visible, range, onCancel, onConfirm }: Histor
   const [yearPage, setYearPage] = useState(() => Math.floor(Number(range.from.slice(0, 4)) / 12) * 12)
   const [dateError, setDateError] = useState(false)
   const [dateSelected, setDateSelected] = useState(false)
+  const reducedMotion = useReducedMotion()
+  const gridOpacity = useRef(new Animated.Value(1)).current
+  const gridTranslateX = useRef(new Animated.Value(0)).current
+  const gridTranslateY = useRef(new Animated.Value(0)).current
+  const gridAnimRef = useRef<Animated.CompositeAnimation | null>(null)
+
+  /** 翻月或切换日／月／年视图时为网格区播放 160ms 轻位移淡入，保持容器高度稳定。 */
+  function animateGridSwitch(direction: -1 | 0 | 1) {
+    gridAnimRef.current?.stop()
+    if (reducedMotion) {
+      gridOpacity.setValue(1)
+      gridTranslateX.setValue(0)
+      gridTranslateY.setValue(0)
+      return
+    }
+    gridOpacity.setValue(0)
+    gridTranslateX.setValue(direction === 0 ? 0 : direction * 12)
+    gridTranslateY.setValue(direction === 0 ? 6 : 0)
+    const anim = Animated.parallel([
+      Animated.timing(gridOpacity, {
+        toValue: 1,
+        duration: UI_MOTION.calendarSwitchMs,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(gridTranslateX, {
+        toValue: 0,
+        duration: UI_MOTION.calendarSwitchMs,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(gridTranslateY, {
+        toValue: 0,
+        duration: UI_MOTION.calendarSwitchMs,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ])
+    gridAnimRef.current = anim
+    anim.start()
+  }
+
+  useEffect(() => () => {
+    gridAnimRef.current?.stop()
+  }, [])
 
   useEffect(() => {
     if (!visible) return
+    gridAnimRef.current?.stop()
+    gridOpacity.setValue(1)
+    gridTranslateX.setValue(0)
+    gridTranslateY.setValue(0)
     setDraft({ from: range.from, to: range.to })
     setMonth(range.from.slice(0, 7))
     setYearPage(Math.floor(Number(range.from.slice(0, 4)) / 12) * 12)
@@ -69,13 +119,14 @@ export function HistoryDateModal({ visible, range, onCancel, onConfirm }: Histor
     setCalendarMode('day')
     setDateError(false)
     setDateSelected(false)
-  }, [visible, range.from, range.to])
+  }, [visible, range.from, range.to, gridOpacity, gridTranslateX, gridTranslateY])
 
   /** 箭头根据当前面板浏览月份、年份或十二年区间，不提交日期草稿。 */
   function moveCalendar(direction: -1 | 1) {
     if (calendarMode === 'year') setYearPage((current) => current + direction * 12)
     else if (calendarMode === 'month') setMonth((current) => `${Number(current.slice(0, 4)) + direction}${current.slice(4)}`)
     else setMonth((current) => moveCalendarMonth(current, direction))
+    animateGridSwitch(direction)
   }
 
   /** 未点选日期时原样取消；只有显式选日且范围合法才提交。 */
@@ -92,9 +143,13 @@ export function HistoryDateModal({ visible, range, onCancel, onConfirm }: Histor
   }
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <Scrim onPress={onCancel} style={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }}>
-        <Sheet onStartShouldSetResponder={() => true} accessibilityViewIsModal>
+    <CenteredModal
+      visible={visible}
+      dismissOnBackdrop
+      onRequestClose={onCancel}
+      contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }}
+    >
+      <Sheet style={theme.surfaceElevation.overlay} accessibilityViewIsModal>
           <SheetHeader>
             <AppText
               style={{
@@ -151,6 +206,7 @@ export function HistoryDateModal({ visible, range, onCancel, onConfirm }: Histor
                   onPress={() => {
                     setYearPage(Math.floor(Number(month.slice(0, 4)) / 12) * 12)
                     setCalendarMode((current) => (current === 'year' ? 'day' : 'year'))
+                    animateGridSwitch(0)
                   }}
                   accessibilityRole="button"
                   accessibilityLabel="选择年份"
@@ -165,7 +221,10 @@ export function HistoryDateModal({ visible, range, onCancel, onConfirm }: Histor
                 </TextButton>
                 {calendarMode !== 'year' && (
                   <TextButton
-                    onPress={() => setCalendarMode((current) => (current === 'month' ? 'day' : 'month'))}
+                    onPress={() => {
+                      setCalendarMode((current) => (current === 'month' ? 'day' : 'month'))
+                      animateGridSwitch(0)
+                    }}
                     accessibilityRole="button"
                     accessibilityLabel="选择月份"
                     accessibilityState={{ selected: calendarMode === 'month' }}
@@ -189,6 +248,12 @@ export function HistoryDateModal({ visible, range, onCancel, onConfirm }: Histor
                 <ArrowRight size={20} color={theme.colors.brand.action} />
               </TextButton>
             </Row>
+            <Animated.View
+              style={{
+                opacity: gridOpacity,
+                transform: [{ translateX: gridTranslateX }, { translateY: gridTranslateY }],
+              }}
+            >
             {calendarMode === 'day' ? (
               <CalendarGrid>
                 <CalendarRow>
@@ -257,6 +322,7 @@ export function HistoryDateModal({ visible, range, onCancel, onConfirm }: Histor
                                 : `${month.slice(0, 4)}-${String(value).padStart(2, '0')}`,
                             )
                             setCalendarMode(calendarMode === 'year' ? 'month' : 'day')
+                            animateGridSwitch(0)
                           }}
                           accessibilityRole="button"
                           accessibilityLabel={`${value}${calendarMode === 'year' ? '年' : '月'}`}
@@ -277,6 +343,7 @@ export function HistoryDateModal({ visible, range, onCancel, onConfirm }: Histor
                 ))}
               </CalendarGrid>
             )}
+            </Animated.View>
             {dateError && (
               <AppText accessibilityRole="alert" variant="caption" style={{ color: theme.colors.feedback.error }}>
                 {messages.invalidRange}
@@ -291,8 +358,7 @@ export function HistoryDateModal({ visible, range, onCancel, onConfirm }: Histor
               </View>
             </Row>
           </ScrollView>
-        </Sheet>
-      </Scrim>
-    </Modal>
+      </Sheet>
+    </CenteredModal>
   )
 }

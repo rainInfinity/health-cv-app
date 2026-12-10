@@ -2,11 +2,11 @@
 
 import type { ReactNode } from 'react'
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
-import { SafeAreaView } from 'react-native-safe-area-context'
 import styled, { useTheme } from 'styled-components/native'
 import { AppText } from '@/shared/components/AppText'
+import { SafeAreaBox } from '@/shared/components/SafeAreaBox'
 
-const ShellRoot = styled(SafeAreaView)`
+const ShellRoot = styled(SafeAreaBox)`
   flex: 1;
   background-color: ${({ theme }) => theme.colors.surface.canvas};
 `

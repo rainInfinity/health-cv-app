@@ -1,8 +1,8 @@
 /** 独立历史记录页布局：固定透明顶栏、起止日期胶囊、列表区与底部分页导航。 */
-import { SafeAreaView } from 'react-native-safe-area-context'
 import styled from 'styled-components/native'
+import { SafeAreaBox } from '@/shared/components/SafeAreaBox'
 
-export const ScreenSurface = styled(SafeAreaView)`
+export const ScreenSurface = styled(SafeAreaBox)`
   flex: 1;
   background-color: transparent;
 `

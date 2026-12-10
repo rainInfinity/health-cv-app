@@ -1,10 +1,10 @@
 /** 定义浅色安全区表面和可滚动页面内容节点。 */
 
-import { SafeAreaView } from 'react-native-safe-area-context'
 import styled from 'styled-components/native'
+import { SafeAreaBox } from '@/shared/components/SafeAreaBox'
 
 /** 页面画布；顶部安全区由原生导航头处理。 */
-export const PageSurface = styled(SafeAreaView)`
+export const PageSurface = styled(SafeAreaBox)`
   flex: 1;
   background-color: ${({ theme }) => theme.colors.surface.canvas};
 `

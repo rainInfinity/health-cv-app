@@ -7,9 +7,14 @@ import {
   Overlay as FeedbackOverlay,
 } from '@/shared/components/FeedbackDialog/styles'
 
-/** 居中遮罩，保持左右 20 dp 留白。 */
+/** 居中留白容器，保持左右 20 dp 留白；半透明遮罩与居中由外层 CenteredModal 统一承载。 */
 export const Overlay = styled(FeedbackOverlay)`
+  flex: 0;
+  flex-shrink: 1;
+  width: 100%;
+  max-height: 100%;
   padding-horizontal: ${({ theme }) => theme.spacing.lg}px;
+  background-color: transparent;
 `
 
 /** 协议弹窗主体卡片，裁切顶部径向渐变光晕并由子区分别管理滚动与固定操作。 */

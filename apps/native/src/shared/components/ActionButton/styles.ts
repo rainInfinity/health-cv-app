@@ -3,14 +3,13 @@
 import styled from 'styled-components/native'
 import Svg from 'react-native-svg'
 
-/** 按钮交互表面及其禁用、次要语义。 */
-export const ButtonRoot = styled.Pressable<{ $disabled: boolean; $secondary: boolean; $danger: boolean }>`
+/** 按钮视觉表面及其禁用、次要语义；内边距由 ButtonContent 承载，确保绝对定位渐变铺满整颗按钮无裁切边。 */
+export const ButtonRoot = styled.View<{ $disabled: boolean; $secondary: boolean; $danger: boolean }>`
   width: 100%;
   min-height: ${({ theme }) => theme.icon.touchTarget}px;
   flex-direction: row;
   align-items: center;
   justify-content: center;
-  padding: ${({ theme }) => theme.spacing.sm}px ${({ theme }) => theme.spacing.md}px;
   border-width: ${({ $secondary }) => ($secondary ? 1 : 0)}px;
   border-color: ${({ theme, $disabled, $secondary }) =>
     $disabled
@@ -31,16 +30,20 @@ export const ButtonRoot = styled.Pressable<{ $disabled: boolean; $secondary: boo
   opacity: ${({ $disabled }) => ($disabled ? 0.72 : 1)};
 `
 
-/** 将品牌渐变铺满按钮，尺寸由布局提供，且不拦截触控。 */
+/** 将品牌渐变铺满按钮，使用 viewBox 与百分比坐标首帧即绘且不拦截触控。 */
 export const ButtonGradient = styled(Svg)`
   position: absolute;
   top: 0;
+  right: 0;
+  bottom: 0;
   left: 0;
 `
 
 /** 让按钮文字、装饰图标和加载反馈按需换行并保持居中。 */
 export const ButtonContent = styled.View`
-  min-height: ${({ theme }) => theme.typography.lineHeight.md}px;
+  width: 100%;
+  min-height: ${({ theme }) => theme.icon.touchTarget}px;
+  padding: ${({ theme }) => theme.spacing.sm}px ${({ theme }) => theme.spacing.md}px;
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
