@@ -82,22 +82,39 @@ export function mountBirthDatePicker(root, initialDate, { onConfirm, onCancel })
     </form>`;
   }
 
+  /** 翻月或切换日／月／年视图后对网格区播放 160ms 轻位移淡入，保持六行高度不变。 */
+  function animateGrid(direction) {
+    const grid = root.querySelector('.calendar-days') || root.querySelector('.calendar-options');
+    if (!grid) return;
+    const fromTransform = direction === 0 ? 'translateY(6px)' : `translateX(${direction * 12}px)`;
+    grid.animate(
+      [
+        { opacity: 0, transform: fromTransform },
+        { opacity: 1, transform: 'translate(0, 0)' },
+      ],
+      { duration: 160, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    );
+  }
+
   /** 年月浏览只更新视图，点选日期或清除才标记草稿改动。 */
   function click(event) {
     const control = event.target.closest('[data-calendar-action]');
     if (!control || !root.contains(control) || control.disabled) return;
     const { calendarAction: action, value } = control.dataset;
     if (action === 'cancel') return onCancel();
+    let transitionDirection = null;
     if (action === 'clear') {
       draft = null;
       dirty = true;
       mode = 'day';
+      transitionDirection = 0;
     }
     if (action === 'year') {
       yearPage = Math.floor(Number(month.slice(0, 4)) / 12) * 12;
       mode = mode === 'year' ? 'day' : 'year';
+      transitionDirection = 0;
     }
-    if (action === 'month') mode = mode === 'month' ? 'day' : 'month';
+    if (action === 'month') { mode = mode === 'month' ? 'day' : 'month'; transitionDirection = 0; }
     if (action === 'move') {
       const direction = Number(value);
       if (mode === 'year') yearPage += direction * 12;
@@ -106,16 +123,19 @@ export function mountBirthDatePicker(root, initialDate, { onConfirm, onCancel })
         const date = new Date(`${month}-01T00:00:00Z`);
         month = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + direction, 1)).toISOString().slice(0, 7);
       }
+      transitionDirection = direction;
     }
     if (action === 'choose') {
       month = mode === 'year' ? `${value}${month.slice(4)}` : `${month.slice(0, 4)}-${String(value).padStart(2, '0')}`;
       mode = mode === 'year' ? 'month' : 'day';
+      transitionDirection = 0;
     }
     if (action === 'date') {
       draft = value;
       dirty = true;
     }
     render();
+    if (transitionDirection !== null) animateGrid(transitionDirection);
     const selector = `[data-calendar-action="${action}"]${value !== undefined ? `[data-value="${value}"]` : ''}`;
     (root.querySelector(`${selector}:not(:disabled)`) || root.querySelector('.calendar-options [aria-pressed="true"]') || root.querySelector('[data-calendar-action="month"]') || root.querySelector('[data-calendar-action="year"]'))?.focus();
   }

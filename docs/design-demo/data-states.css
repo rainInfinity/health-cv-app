@@ -73,6 +73,15 @@
 .history[data-ds-state] .ds-notice { width: 100%; }
 .ds-history-loading { display: grid; place-items: center; width: 100%; }
 .ds-history-loading > .ds-spinner { width: 36px; height: 36px; }
+.home[data-ds-restored="true"] .pressure-number,
+.home[data-ds-restored="true"] .lively-number strong,
+.home[data-ds-restored="true"] .risk-body .empty-state,
+.home[data-ds-restored="true"] .bp-last time,
+.home[data-ds-restored="true"] .revised-time,
+.home[data-ds-restored="true"] .oxygen-dial text {
+  animation: ds-value-fade-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
 @keyframes ds-skeleton-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @keyframes ds-spinner-rotate { to { transform: rotate(360deg); } }
 @keyframes ds-dial-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@keyframes ds-value-fade-in { from { opacity: 0; } to { opacity: 1; } }

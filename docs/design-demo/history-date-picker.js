@@ -50,18 +50,34 @@ export function mountHistoryDatePicker(root, range, { onConfirm, onCancel }) {
     </form>`;
   }
 
+  /** 翻月或切换日／月／年视图后对网格区播放 160ms 轻位移淡入，保持六行高度不变。 */
+  function animateGrid(direction) {
+    const grid = root.querySelector('.calendar-days') || root.querySelector('.calendar-options');
+    if (!grid) return;
+    const fromTransform = direction === 0 ? 'translateY(6px)' : `translateX(${direction * 12}px)`;
+    grid.animate(
+      [
+        { opacity: 0, transform: fromTransform },
+        { opacity: 1, transform: 'translate(0, 0)' },
+      ],
+      { duration: 160, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    );
+  }
+
   /** 日、月、年切换都只更新草稿；选开始日期后自动转到结束日期。 */
   function click(event) {
     const control = event.target.closest('[data-calendar-action]');
     if (!control || !root.contains(control)) return;
     const { calendarAction: action, value } = control.dataset;
     if (action === 'cancel') return onCancel();
-    if (action === 'field') { field = value; month = draft[field].slice(0, 7); mode = 'day'; }
+    let transitionDirection = null;
+    if (action === 'field') { field = value; month = draft[field].slice(0, 7); mode = 'day'; transitionDirection = 0; }
     if (action === 'year') {
       yearPage = Math.floor(Number(month.slice(0, 4)) / 12) * 12;
       mode = mode === 'year' ? 'day' : 'year';
+      transitionDirection = 0;
     }
-    if (action === 'month') mode = mode === 'month' ? 'day' : 'month';
+    if (action === 'month') { mode = mode === 'month' ? 'day' : 'month'; transitionDirection = 0; }
     if (action === 'move') {
       const direction = Number(value);
       if (mode === 'year') yearPage += direction * 12;
@@ -70,13 +86,16 @@ export function mountHistoryDatePicker(root, range, { onConfirm, onCancel }) {
         const date = new Date(`${month}-01T00:00:00Z`);
         month = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + direction, 1)).toISOString().slice(0, 7);
       }
+      transitionDirection = direction;
     }
     if (action === 'choose') {
       month = mode === 'year' ? `${value}${month.slice(4)}` : `${month.slice(0, 4)}-${String(value).padStart(2, '0')}`;
       mode = mode === 'year' ? 'month' : 'day';
+      transitionDirection = 0;
     }
     if (action === 'date') { draft[field] = value; dateSelected = true; invalid = false; if (field === 'from') field = 'to'; }
     render();
+    if (transitionDirection !== null) animateGrid(transitionDirection);
     const selector = `[data-calendar-action="${action}"]${value !== undefined ? `[data-value="${value}"]` : ''}`;
     (root.querySelector(selector) || root.querySelector('.calendar-options [aria-pressed="true"]') || root.querySelector('[data-calendar-action="month"]') || root.querySelector('[data-calendar-action="year"]')).focus();
   }

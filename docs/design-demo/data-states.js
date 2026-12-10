@@ -177,9 +177,23 @@ function historyState(root, state, patch) {
   }));
 }
 
-/** 挂载首页或趋势页的数据状态；成功态不修改原有 DOM。 */
-export function applyDataState(root, { page, state }) {
-  if (state === 'success' || !states.has(state) || !['home', 'trends'].includes(page)) return noop;
+/** 挂载首页或趋势页的数据状态；从加载／刷新恢复至成功态时为首页读数施加 180ms 淡入。 */
+export function applyDataState(root, { page, state, restoredFromLoading = false }) {
+  if (state === 'success') {
+    if (page === 'home' && restoredFromLoading) {
+      const home = root.querySelector('.home');
+      if (home) {
+        home.dataset.dsRestored = 'true';
+        const timer = setTimeout(() => { delete home.dataset.dsRestored; }, 220);
+        return () => {
+          clearTimeout(timer);
+          delete home.dataset.dsRestored;
+        };
+      }
+    }
+    return noop;
+  }
+  if (!states.has(state) || !['home', 'trends'].includes(page)) return noop;
   const patch = changes();
   if (page === 'home') homeState(root, state, patch);
   else historyState(root, state, patch);

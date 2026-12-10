@@ -477,7 +477,7 @@ export function mountProfileAccountEdit(root, { username, avatarId, customAvatar
               <span class="account-security-label">账号</span>
               <span class="account-security-hint">当前账号：${escapeHtml(currentAccount)}</span>
             </div>
-            <button type="button" class="account-security-toggle" data-account-action="toggle-panel" data-panel="account" aria-expanded="false">修改账号</button>
+            <button type="button" class="account-security-toggle" data-account-action="toggle-panel" data-panel="account" aria-expanded="false"><span class="account-security-toggle-label">修改账号</span><span class="account-security-chevron" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button>
           </div>
           <form class="account-panel-form" data-form="profile-account-username" data-account-panel="account" hidden novalidate>
             <p class="account-panel-tip">修改账号需验证当前账号与密码，修改成功后将自动退出登录。</p>
@@ -507,7 +507,7 @@ export function mountProfileAccountEdit(root, { username, avatarId, customAvatar
               <span class="account-security-label">登录密码</span>
               <span class="account-security-hint">定期更新密码有助于保护账号安全</span>
             </div>
-            <button type="button" class="account-security-toggle" data-account-action="toggle-panel" data-panel="password" aria-expanded="false">修改密码</button>
+            <button type="button" class="account-security-toggle" data-account-action="toggle-panel" data-panel="password" aria-expanded="false"><span class="account-security-toggle-label">修改密码</span><span class="account-security-chevron" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button>
           </div>
           <form class="account-panel-form" data-form="profile-account-password" data-account-panel="password" hidden novalidate>
             <p class="account-panel-tip">修改密码成功后将自动退出登录，请使用新密码重新登录。</p>
@@ -579,7 +579,9 @@ export function mountProfileAccountEdit(root, { username, avatarId, customAvatar
       const form = panelForms[key];
       const button = toggleButtons[key];
       form.hidden = !open;
-      button.textContent = open ? '取消修改' : defaultLabels[key];
+      const labelNode = button.querySelector('.account-security-toggle-label');
+      if (labelNode) labelNode.textContent = open ? '取消修改' : defaultLabels[key];
+      else button.textContent = open ? '取消修改' : defaultLabels[key];
       button.setAttribute('aria-expanded', String(open));
       if (!open) resetPanelForm(form);
     }

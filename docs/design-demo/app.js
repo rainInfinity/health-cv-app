@@ -1,7 +1,7 @@
 /** 驱动离线交互演示；不请求后端，不调用设备权限，不保存密码。 */
 import { pages } from './pages.js';
 import { dates, records, routes } from './data.js';
-import { formatRecordFullTime, mountHistoryPanel, recordTargetRoute, initialHistory, periodRange, rangeLabel } from './history.js';
+import { formatRecordFullTime, mountHistoryPanel, mountMetricPicker, recordTargetRoute, initialHistory, periodRange, rangeLabel } from './history.js';
 import { buildEntryResultOverride, entryTargetRoute, findHistoryRecordEntry, initialHistoryRecords, renderHistoryRecordsView } from './history-records.js';
 import { mountHistoryDatePicker } from './history-date-picker.js';
 import { mountSelectionSheet } from './selection-sheet.js';
@@ -41,11 +41,22 @@ const homeRefreshControl = document.querySelector('[data-home-refresh]');
 /** Toast 关闭后恢复被蒙版隔离前的焦点，不抢占预览侧栏中的新焦点。 */
 let toastReturnFocus;
 let toastTimer;
+let toastOverlayAnimation;
+let toastCardAnimation;
+let toastIconAnimation;
+let toastClosing = false;
+let toastGeneration = 0;
 let activeRoute = '';
+let lastRenderedRoute = '';
+let suppressNextRouteTransition = false;
+let routeTransitionGhost = null;
+let routeTransitionAnimations = [];
+let lastRenderedDataState = '';
 let lastFocus;
 let sheetAnimation;
 let sheetSlideAnimation;
 let sheetClosing = false;
+let sheetGeneration = 0;
 let sheetOnClose;
 let registeredNames = new Set();
 let pendingAuthAction;
@@ -59,6 +70,8 @@ let measurementTarget = null;
 let disposeMeasurement;
 /** 历史页持有独立图表实例，筛选复用、离页释放。 */
 let historyPanel;
+/** 趋势页与历史记录页共用的顶部指标连续轨道动效实例，离页释放。 */
+let metricPicker;
 /** 从历史记录跳转至详细结果页时保留选中记录及返回路由，离页即清除。 */
 let historyResultContext = null;
 /** 状态预览独立于样例数据，离页撤销局部展示及模拟重试。 */
@@ -175,36 +188,124 @@ document.querySelector('.demo-toast-states').innerHTML = Object.entries(toastSta
   .map(([status, item]) => `<button type="button" data-action="preview-toast-state" data-status="${status}" aria-label="${status} · ${item.label}" title="${status}">${item.label}</button>`)
   .join('');
 
-/** 显示带蒙版的主题提示；加载不可点外部关闭，其他状态均可关闭。 */
+/** 显示带蒙版的主题提示；加载不可点外部关闭，替换已有提示时外层在位不闪退并对结果图标轻弹入。 */
 function toast(message, status = 'information', { showLabel = true } = {}) {
   clearTimeout(toastTimer);
+  const generation = ++toastGeneration;
+  const wasVisible = !toastOverlay.hidden && !toastClosing;
+  const wasClosing = !toastOverlay.hidden && toastClosing;
+  const currentOverlayOpacity = wasClosing ? getComputedStyle(toastOverlay).opacity : '0';
+  const currentCardOpacity = wasClosing ? getComputedStyle(toastElement).opacity : '0';
   const presentation = toastStates[status];
   toastElement.dataset.status = status;
-  toastElement.querySelector('.toast-icon').innerHTML = status === 'loading' ? loadingIcon() : `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${presentation.path}</svg>`;
+  const iconSlot = toastElement.querySelector('.toast-icon');
+  iconSlot.innerHTML = status === 'loading' ? loadingIcon() : `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${presentation.path}</svg>`;
   const text = toastElement.querySelector('.toast-message');
   text.setAttribute('role', status === 'error' ? 'alert' : 'status');
   text.setAttribute('aria-live', status === 'error' ? 'assertive' : 'polite');
   text.textContent = showLabel ? `${presentation.label}：${message}` : message;
   if (toastOverlay.hidden) toastReturnFocus = document.activeElement;
   toastOverlay.dataset.dismissOnBackdrop = String(status !== 'loading');
+  toastOverlay.style.pointerEvents = '';
   app.inert = true;
   sheet.inert = true;
-  toastOverlay.hidden = false;
-  if (status !== 'loading') toastTimer = setTimeout(closeToast, status === 'success' ? 1500 : 3500);
+
+  if (wasVisible) {
+    toastIconAnimation?.cancel();
+    if (status !== 'loading') {
+      toastIconAnimation = iconSlot.animate(
+        [
+          { opacity: 0.6, transform: 'scale(0.85)' },
+          { opacity: 1, transform: 'scale(1)' },
+        ],
+        { duration: 160, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+      );
+    }
+  } else {
+    toastOverlayAnimation?.cancel();
+    toastCardAnimation?.cancel();
+    toastIconAnimation?.cancel();
+    toastClosing = false;
+    toastOverlay.hidden = false;
+    toastOverlayAnimation = toastOverlay.animate(
+      [{ opacity: currentOverlayOpacity }, { opacity: 1 }],
+      { duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    );
+    toastCardAnimation = toastElement.animate(
+      [
+        { opacity: currentCardOpacity, transform: 'translate(-50%, -50%) scale(0.88)' },
+        { opacity: 1, transform: 'translate(-50%, -50%) scale(1)' },
+      ],
+      { duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    );
+    toastOverlayAnimation.onfinish = () => {
+      if (toastGeneration !== generation) return;
+      toastOverlayAnimation = undefined;
+      toastCardAnimation = undefined;
+    };
+  }
+  if (status !== 'loading') toastTimer = setTimeout(() => closeToast(), status === 'success' ? 1500 : 3500);
 }
 
-/** 关闭提示、清除旧计时，并恢复页面或已有弹层的交互。 */
-function closeToast() {
+/** 播放微缩淡出完成后关闭提示并恢复交互；immediate 为 true 时立即收起。 */
+function closeToast({ immediate = false } = {}) {
   clearTimeout(toastTimer);
-  toastOverlay.hidden = true;
-  sheet.inert = false;
-  app.inert = sheet.open;
-  if (toastReturnFocus?.isConnected && document.activeElement === document.body) toastReturnFocus.focus();
-  toastReturnFocus = undefined;
+  if (toastOverlay.hidden) return;
+  const generation = ++toastGeneration;
+  if (immediate) {
+    toastOverlayAnimation?.cancel();
+    toastCardAnimation?.cancel();
+    toastIconAnimation?.cancel();
+    toastOverlayAnimation = undefined;
+    toastCardAnimation = undefined;
+    toastIconAnimation = undefined;
+    toastClosing = false;
+    toastOverlay.style.pointerEvents = '';
+    toastOverlay.hidden = true;
+    sheet.inert = false;
+    app.inert = sheet.open;
+    if (toastReturnFocus?.isConnected && document.activeElement === document.body) toastReturnFocus.focus();
+    toastReturnFocus = undefined;
+    return;
+  }
+  if (toastClosing) return;
+  const overlayOpacity = getComputedStyle(toastOverlay).opacity;
+  const cardOpacity = getComputedStyle(toastElement).opacity;
+  toastOverlayAnimation?.cancel();
+  toastCardAnimation?.cancel();
+  toastClosing = true;
+  toastOverlay.style.pointerEvents = 'none';
+  toastOverlayAnimation = toastOverlay.animate(
+    [{ opacity: overlayOpacity }, { opacity: 0 }],
+    { duration: 150, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' },
+  );
+  toastCardAnimation = toastElement.animate(
+    [
+      { opacity: cardOpacity, transform: 'translate(-50%, -50%) scale(1)' },
+      { opacity: 0, transform: 'translate(-50%, -50%) scale(0.92)' },
+    ],
+    { duration: 150, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' },
+  );
+  toastOverlayAnimation.onfinish = () => {
+    if (toastGeneration !== generation) return;
+    toastOverlay.hidden = true;
+    toastOverlay.style.pointerEvents = '';
+    toastOverlayAnimation?.cancel();
+    toastCardAnimation?.cancel();
+    toastIconAnimation?.cancel();
+    toastOverlayAnimation = undefined;
+    toastCardAnimation = undefined;
+    toastIconAnimation = undefined;
+    toastClosing = false;
+    sheet.inert = false;
+    app.inert = sheet.open;
+    if (toastReturnFocus?.isConnected && document.activeElement === document.body) toastReturnFocus.focus();
+    toastReturnFocus = undefined;
+  };
 }
 
 /** 恢复操作按钮；切页时取消尚未完成的演示，避免旧计时修改新页面。 */
-function cancelAuthAction() {
+function cancelAuthAction({ keepToast = false } = {}) {
   if (!pendingAuthAction) return;
   const { timer, button, content } = pendingAuthAction;
   clearTimeout(timer);
@@ -212,7 +313,7 @@ function cancelAuthAction() {
   button.disabled = false;
   button.removeAttribute('aria-busy');
   pendingAuthAction = undefined;
-  closeToast();
+  if (!keepToast) closeToast({ immediate: true });
 }
 
 /** 按钮与 Toast 同步展示一秒加载，仅模拟本地账户操作的等待反馈。 */
@@ -224,7 +325,7 @@ function startAuthAction(button, label, message, complete) {
   button.innerHTML = `${loadingIcon({ className: 'button-spinner', foreground: true })}<span>${label}</span>`;
   toast(message, 'loading');
   const timer = setTimeout(() => {
-    cancelAuthAction();
+    cancelAuthAction({ keepToast: true });
     complete();
   }, 1000);
   pendingAuthAction = { timer, button, content };
@@ -386,8 +487,9 @@ function requestPassivePreference(input) {
   openPassiveConfirmation();
 }
 
-/** 在手机区域内打开弹层，禁用背景页面并保留焦点返回位置。 */
+/** 在手机区域内打开弹层，禁用背景页面；居中弹层执行缩放渐隐进场，底部抽屉保持滑入。 */
 function openSheet(title, html, { confirmOnly = false, layout = 'default', onClose } = {}) {
+  const generation = ++sheetGeneration;
   if (!sheet.open) lastFocus = document.activeElement;
   sheetOnClose?.();
   sheetOnClose = onClose;
@@ -395,6 +497,7 @@ function openSheet(title, html, { confirmOnly = false, layout = 'default', onClo
   sheetAnimation?.cancel();
   sheetSlideAnimation?.cancel();
   sheetClosing = false;
+  sheetOverlay.style.pointerEvents = '';
   sheet.dataset.confirmOnly = String(confirmOnly);
   sheet.dataset.layout = layout;
   const closeButton = sheet.querySelector('.sheet-close');
@@ -407,41 +510,97 @@ function openSheet(title, html, { confirmOnly = false, layout = 'default', onClo
   document.querySelector('.demo-controls').inert = true;
   sheetOverlay.hidden = false;
   if (!sheet.open) sheet.show();
-  sheetAnimation = sheetOverlay.animate(
-    [{ opacity: openingOpacity }, { opacity: 1 }],
-    { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200, easing: 'ease-out' },
-  );
-  if (isBottomSheet) sheetSlideAnimation = sheet.animate(
-    [{ transform: 'translateY(100%)' }, { transform: 'translateY(0)' }],
-    { duration: 280, easing: 'cubic-bezier(.22,1,.36,1)' },
-  );
+  if (isBottomSheet) {
+    sheetAnimation = sheetOverlay.animate(
+      [{ opacity: openingOpacity }, { opacity: 1 }],
+      { duration: 200, easing: 'ease-out' },
+    );
+    sheetSlideAnimation = sheet.animate(
+      [{ transform: 'translateY(100%)' }, { transform: 'translateY(0)' }],
+      { duration: 280, easing: 'cubic-bezier(.22,1,.36,1)' },
+    );
+  } else {
+    sheetAnimation = sheetOverlay.animate(
+      [{ opacity: openingOpacity }, { opacity: 1 }],
+      { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    );
+    sheetSlideAnimation = sheet.animate(
+      [
+        { opacity: 0, transform: 'translateY(8px) scale(0.92)' },
+        { opacity: 1, transform: 'translateY(0) scale(1)' },
+      ],
+      { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    );
+  }
+  sheetAnimation.onfinish = () => {
+    if (sheetGeneration !== generation) return;
+    sheetAnimation = undefined;
+    sheetSlideAnimation = undefined;
+  };
   (layout === 'legal-consent'
     ? (sheetContent.querySelector('.cta') || sheetContent.querySelector('button'))
     : (confirmOnly || isCustomHeaderDialog || isBottomSheet ? sheetContent.querySelector('button') : closeButton))?.focus();
 }
 
-/** 淡出完成后才隐藏弹层并恢复焦点；重新打开时取消旧的关闭动画。 */
-function closeSheet() {
-  if (!sheet.open || sheetClosing) return;
+/** 退场完成后才隐藏弹层并恢复焦点；居中弹层微缩淡出，底部抽屉下滑；immediate 为 true 时立即收起。 */
+function closeSheet({ immediate = false } = {}) {
+  if (!sheet.open) return;
+  if (immediate) {
+    sheetGeneration += 1;
+    sheetOnClose?.();
+    sheetOnClose = undefined;
+    sheetAnimation?.cancel();
+    sheetSlideAnimation?.cancel();
+    sheetAnimation = undefined;
+    sheetSlideAnimation = undefined;
+    sheetClosing = false;
+    sheetOverlay.style.pointerEvents = '';
+    sheet.close();
+    sheetOverlay.hidden = true;
+    app.inert = !toastOverlay.hidden;
+    document.querySelector('.demo-controls').inert = false;
+    return;
+  }
+  if (sheetClosing) return;
+  const generation = ++sheetGeneration;
   sheetOnClose?.();
   sheetOnClose = undefined;
   const opacity = getComputedStyle(sheetOverlay).opacity;
+  const cardOpacity = getComputedStyle(sheet).opacity;
+  const cardTransform = getComputedStyle(sheet).transform;
   sheetAnimation?.cancel();
+  sheetSlideAnimation?.cancel();
   sheetClosing = true;
-  const selection = sheet.dataset.layout === 'selection' || sheet.dataset.layout === 'wheel';
-  if (selection) {
-    const transform = getComputedStyle(sheet).transform;
-    sheetSlideAnimation?.cancel();
-    sheetSlideAnimation = sheet.animate([{ transform }, { transform: 'translateY(100%)' }], { duration: 220, easing: 'ease-in', fill: 'forwards' });
+  sheetOverlay.style.pointerEvents = 'none';
+  const isBottomSheet = sheet.dataset.layout === 'selection' || sheet.dataset.layout === 'wheel';
+  if (isBottomSheet) {
+    sheetSlideAnimation = sheet.animate(
+      [{ transform: cardTransform === 'none' ? 'translateY(0)' : cardTransform }, { transform: 'translateY(100%)' }],
+      { duration: 220, easing: 'ease-in', fill: 'forwards' },
+    );
+    sheetAnimation = sheetOverlay.animate(
+      [{ opacity }, { opacity: 0 }],
+      { duration: 220, easing: 'ease-in', fill: 'forwards' },
+    );
+  } else {
+    sheetSlideAnimation = sheet.animate(
+      [
+        { opacity: cardOpacity, transform: cardTransform === 'none' ? 'translateY(0) scale(1)' : cardTransform },
+        { opacity: 0, transform: 'translateY(0) scale(0.94)' },
+      ],
+      { duration: 160, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' },
+    );
+    sheetAnimation = sheetOverlay.animate(
+      [{ opacity }, { opacity: 0 }],
+      { duration: 160, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' },
+    );
   }
-  sheetAnimation = sheetOverlay.animate(
-    [{ opacity }, { opacity: 0 }],
-    { duration: selection ? 220 : matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 150, easing: 'ease-in', fill: 'forwards' },
-  );
   sheetAnimation.onfinish = () => {
+    if (sheetGeneration !== generation) return;
     sheet.close();
     sheetOverlay.hidden = true;
-    sheetAnimation.cancel();
+    sheetOverlay.style.pointerEvents = '';
+    sheetAnimation?.cancel();
     sheetAnimation = undefined;
     sheetSlideAnimation?.cancel();
     sheetSlideAnimation = undefined;
@@ -452,10 +611,192 @@ function closeSheet() {
   };
 }
 
+const PRIMARY_TAB_ROUTES = new Set(['home', 'functions', 'trends', 'account']);
+const ROUTE_DEPTH = {
+  desktop: 0,
+  welcome: 0,
+  onboarding: 0,
+  privacy: 0,
+  home: 0,
+  functions: 0,
+  trends: 0,
+  account: 0,
+  'history-records': 1,
+  login: 1,
+  register: 2,
+  profile: 1,
+  'profile-account': 2,
+  'profile-health': 2,
+  'permission-settings': 1,
+  feedback: 1,
+  about: 1,
+  'about-terms': 2,
+  'about-privacy': 2,
+  'measure-face': 1,
+  'measure-fingertip': 1,
+  'measure-chest': 1,
+  'face-measurement': 2,
+  'fingertip-measurement': 2,
+  'blood-pressure-measurement': 2,
+  'fingertip-results': 3,
+  'blood-pressure-results': 3,
+};
+
+/** 仅侧栏衍生态（加载／空态／失败／结果态／弹窗覆盖预览）属于状态预览，常规页面及个人资料三页不抑制转场。 */
+function isDerivedStatePreview(preview) {
+  return Boolean(
+    preview && (
+      preview.dataState != null
+      || preview.resultState != null
+      || preview.updateState != null
+      || preview.legalOverlay != null
+      || preview.profileOverlay != null
+      || preview.feedback != null
+    ),
+  );
+}
+
+/** 二级页局部水平平移与淡入淡出转场参数（供双端对齐参考，可按实测微调）。 */
+const SECONDARY_PAGE_TRANSITION = {
+  offsetPx: 32,
+  underOffsetPx: 12,
+  underOpacity: 0.92,
+  pushDurationMs: 220,
+  popDurationMs: 200,
+  easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+};
+
+/** 立即清理上一次路由转场残留的过渡动画与旧页快照节点。 */
+function clearRouteTransition() {
+  for (const animation of routeTransitionAnimations) {
+    animation.cancel();
+  }
+  routeTransitionAnimations = [];
+  routeTransitionGhost?.remove();
+  routeTransitionGhost = null;
+}
+
+/** 在替换 #app 内容前抓取旧页面静态快照，用于在二级页局部平移淡入淡出期间还原双层衔接。 */
+function captureOutgoingPhoneSnapshot() {
+  const currentPhone = app.querySelector('.phone');
+  if (!currentPhone) return null;
+  const clone = currentPhone.cloneNode(true);
+  clone.removeAttribute('id');
+  clone.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
+  const scrollTops = [currentPhone.scrollTop];
+  const scrollableSelectors = ['.history-records-main'];
+  for (const selector of scrollableSelectors) {
+    scrollTops.push(currentPhone.querySelector(selector)?.scrollTop ?? 0);
+  }
+  return { clone, scrollTops, scrollableSelectors };
+}
+
+/** 对所有常规业务路由切换施加稳定转场，仅跳过首屏直出与侧栏衍生状态预览点击。 */
+function playRouteTransition(previousRoute, nextRoute, { suppressTransition, outgoingSnapshot }) {
+  clearRouteTransition();
+  if (!previousRoute || previousRoute === nextRoute || suppressTransition) return;
+  const phone = app.querySelector('.phone');
+  if (!phone) return;
+  if (previousRoute === 'welcome' && (nextRoute === 'onboarding' || PRIMARY_TAB_ROUTES.has(nextRoute))) {
+    routeTransitionAnimations = [
+      phone.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }),
+    ];
+    return;
+  }
+  if ((previousRoute === 'onboarding' && nextRoute === 'privacy') || (previousRoute === 'privacy' && nextRoute === 'onboarding')) {
+    const direction = nextRoute === 'privacy' ? 1 : -1;
+    const stage = phone.querySelector('.intro-main') || phone.querySelector('.content') || phone;
+    routeTransitionAnimations = [
+      stage.animate(
+        [
+          { opacity: 0, transform: `translateX(${direction * 24}px)` },
+          { opacity: 1, transform: 'translateX(0)' },
+        ],
+        { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+      ),
+    ];
+    return;
+  }
+  if (PRIMARY_TAB_ROUTES.has(previousRoute) && PRIMARY_TAB_ROUTES.has(nextRoute)) {
+    phone.dataset.tabTransition = 'true';
+    const content = phone.querySelector('.content');
+    if (content) {
+      routeTransitionAnimations = [
+        content.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' }),
+      ];
+    }
+    return;
+  }
+  const prevDepth = ROUTE_DEPTH[previousRoute] ?? 0;
+  const nextDepth = ROUTE_DEPTH[nextRoute] ?? 0;
+  const entering = nextDepth >= prevDepth;
+  const { offsetPx, underOffsetPx, underOpacity, pushDurationMs, popDurationMs, easing } = SECONDARY_PAGE_TRANSITION;
+  const duration = entering ? pushDurationMs : popDurationMs;
+
+  const device = app.closest('.device');
+  if (device && outgoingSnapshot) {
+    const ghost = document.createElement('div');
+    ghost.className = `route-transition-ghost ${entering ? 'under' : 'over'}`;
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.appendChild(outgoingSnapshot.clone);
+    device.insertBefore(ghost, app.nextSibling);
+    outgoingSnapshot.clone.scrollTop = outgoingSnapshot.scrollTops[0] ?? 0;
+    outgoingSnapshot.scrollableSelectors.forEach((selector, index) => {
+      const target = outgoingSnapshot.clone.querySelector(selector);
+      if (target) target.scrollTop = outgoingSnapshot.scrollTops[index + 1] ?? 0;
+    });
+    routeTransitionGhost = ghost;
+
+    const incomingAnim = phone.animate(
+      entering
+        ? [
+            { opacity: 0, transform: `translateX(${offsetPx}px)` },
+            { opacity: 1, transform: 'translateX(0)' },
+          ]
+        : [
+            { opacity: underOpacity, transform: `translateX(${-underOffsetPx}px)` },
+            { opacity: 1, transform: 'translateX(0)' },
+          ],
+      { duration, easing },
+    );
+    const outgoingAnim = ghost.animate(
+      entering
+        ? [
+            { opacity: 1, transform: 'translateX(0)' },
+            { opacity: underOpacity, transform: `translateX(${-underOffsetPx}px)` },
+          ]
+        : [
+            { opacity: 1, transform: 'translateX(0)' },
+            { opacity: 0, transform: `translateX(${offsetPx}px)` },
+          ],
+      { duration, easing, fill: 'forwards' },
+    );
+    routeTransitionAnimations = [incomingAnim, outgoingAnim];
+    outgoingAnim.finished.then(() => {
+      if (routeTransitionGhost === ghost) {
+        ghost.remove();
+        routeTransitionGhost = null;
+        routeTransitionAnimations = [];
+      }
+    }).catch(() => {});
+    return;
+  }
+
+  routeTransitionAnimations = [
+    phone.animate(
+      [
+        { opacity: 0, transform: `translateX(${entering ? offsetPx : -offsetPx}px)` },
+        { opacity: 1, transform: 'translateX(0)' },
+      ],
+      { duration, easing },
+    ),
+  ];
+}
+
 /** 基于 hash 的页面跳转支持浏览器前进和后退。 */
 function navigate(route) {
   cancelPassiveAction();
-  closeSheet();
+  closeSheet({ immediate: true });
   if (location.hash === `#${route}`) render();
   else location.hash = route;
 }
@@ -475,12 +816,20 @@ function render() {
   disposeDataState = null;
   disposeMeasurement?.();
   disposeMeasurement = null;
-  closeToast();
+  closeToast({ immediate: true });
   historyPanel?.dispose();
   historyPanel = null;
+  metricPicker?.dispose();
+  metricPicker = null;
   cancelAuthAction();
   cancelPassiveAction();
-  closeSheet();
+  closeSheet({ immediate: true });
+  const previousRoute = lastRenderedRoute;
+  const suppressTransition = suppressNextRouteTransition;
+  suppressNextRouteTransition = false;
+  clearRouteTransition();
+  const outgoingSnapshot = !suppressTransition && previousRoute ? captureOutgoingPhoneSnapshot() : null;
+  const previousDataState = lastRenderedDataState;
   const requested = location.hash.slice(1);
   const preview = Object.hasOwn(stateViews, requested) ? stateViews[requested] : null;
   activePreview = preview;
@@ -591,7 +940,17 @@ function render() {
     }
   }
   if (activeRoute === 'login' || activeRoute === 'register') bindAuth();
-  if (activeRoute === 'home') disposeDataState = applyDataState(app, { page: 'home', state: preview?.dataState ?? 'success' });
+  if (activeRoute === 'home') {
+    const currentHomeState = preview?.dataState ?? 'success';
+    disposeDataState = applyDataState(app, {
+      page: 'home',
+      state: currentHomeState,
+      restoredFromLoading: previousRoute === 'home' && (previousDataState === 'loading' || previousDataState === 'refreshing') && currentHomeState === 'success',
+    });
+  }
+  playRouteTransition(previousRoute, activeRoute, { suppressTransition, outgoingSnapshot });
+  lastRenderedRoute = activeRoute;
+  lastRenderedDataState = preview?.dataState ?? 'success';
   homeRefreshControl.hidden = activeRoute !== 'home';
   homeRefreshControl.disabled = !state.user || preview?.dataState === 'loading' || preview?.dataState === 'refreshing';
   homeRefreshControl.textContent = preview?.dataState === 'refreshing' ? '刷新中…' : '刷新首页';
@@ -720,10 +1079,11 @@ function bindFunctions() {
 }
 
 /** 更新同源统计和记录，保留指标及周期控件的焦点。 */
-function updateHistory() {
+function updateHistory({ animateMetric = true } = {}) {
   disposeDataState?.();
   disposeDataState = null;
   historyPanel.update(state.history);
+  metricPicker?.update(state.history.metricIndex, { animate: animateMetric });
   app.querySelector('[data-history-metric-label]').textContent = historyMetricOptions[state.history.metricIndex].label;
   app.querySelectorAll('[data-action="history-metric-step"]').forEach((button) => {
     const offset = Number(button.dataset.offset);
@@ -781,12 +1141,14 @@ function historyDateForm() {
 
 /** 重新进入趋势页时保留当前标签页中的日期和指标选择。 */
 function bindHistory() {
+  metricPicker = mountMetricPicker(app.querySelector('.hist-metric-picker'), historyMetricOptions, state.history.metricIndex);
   historyPanel = mountHistoryPanel(app.querySelector('#history-panel'));
-  updateHistory();
+  updateHistory({ animateMetric: false });
 }
 
 /** 刷新历史记录页视图；可选在筛选或翻页后回到顶部。 */
-function updateHistoryRecords({ scrollTop = false } = {}) {
+function updateHistoryRecords({ scrollTop = false, animateMetric = true } = {}) {
+  metricPicker?.update(state.historyRecords.metricIndex, { animate: animateMetric });
   renderHistoryRecordsView(app, state.historyRecords, historyMetricOptions);
   if (scrollTop) {
     const main = app.querySelector('.history-records-main');
@@ -832,7 +1194,8 @@ function historyRecordsDateForm() {
 
 /** 绑定历史记录页初始视图。 */
 function bindHistoryRecords() {
-  updateHistoryRecords();
+  metricPicker = mountMetricPicker(app.querySelector('.hr-metric-picker'), historyMetricOptions, state.historyRecords.metricIndex);
+  updateHistoryRecords({ animateMetric: false });
 }
 
 /** 按选中的趋势或历史记录构造详细结果页的同步日期、读数与返回上下文。 */
@@ -1566,6 +1929,12 @@ function pageNavigationNode(route) {
 document.querySelector('.demo-routes').innerHTML = `<div class="demo-nav-root">页面</div><div class="demo-nav-branches">${navigationGroups.map((group, index) =>
   `<section class="demo-nav-group" aria-labelledby="demo-group-${index}"><h2 id="demo-group-${index}">${group.label}</h2><ul>${group.children.map(pageNavigationNode).join('')}</ul></section>`,
 ).join('')}</div>`;
+document.querySelector('.demo-routes').addEventListener('click', (event) => {
+  const link = event.target.closest('a[href^="#"]');
+  if (!link) return;
+  const targetKey = link.getAttribute('href').slice(1);
+  suppressNextRouteTransition = isDerivedStatePreview(stateViews[targetKey]);
+});
 document.addEventListener('click', onClick);
 document.addEventListener('submit', onSubmit);
 document.addEventListener('change', (event) => {

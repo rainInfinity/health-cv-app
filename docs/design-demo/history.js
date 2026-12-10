@@ -238,7 +238,7 @@ function rangeMeterMarkup(metric, part, index) {
   return `
         <div class="hist-range-meter">
           <div class="hist-range-header"><span>区间分布<small>${normalNote}</small></span><strong>${rangeText}</strong></div>
-          <div class="hist-range-track" aria-hidden="true">
+          <div class="hist-range-track" aria-hidden="true" data-min-pos="${minPos}" data-bar-width="${barWidth}" data-avg-pos="${avgPos}" data-same-extreme="${sameExtreme}">
             ${sameExtreme ? '' : `<span class="hist-range-fill" style="left:${minPos}%;width:${barWidth}%;background:${background}"></span>`}
             <span class="hist-range-dot is-${avgStatus}" style="left:${avgPos}%"></span>
           </div>
@@ -403,7 +403,7 @@ function chartOptions({ metric, indices, times, from, to, statistics }, plot) {
         return position === 0 ? 'left' : position >= indices.length - 2 ? 'right' : 'center';
       };
       return {
-        id: `history-${index}`, name: metric.labels[index], type: 'line',
+        id: `history-${metric.key}-${index}`, name: metric.labels[index], type: 'line',
         data: indices.map((position, sample) => {
           const val = values[position];
           const pointColor = statusColor(readingStatus(val, range), seriesColor);
@@ -498,6 +498,8 @@ export function mountHistoryPanel(panel) {
   /** 手势只选择记录，不改变坐标范围；松手后保留最后一条。 */
   let pointer;
   let lastPoint = null;
+  /** 记录上一次有效渲染的各槽位区间分布标尺几何位置，供筛选切换时播放 350ms 平滑过渡。 */
+  let previousMeters = [];
 
   /** 在容器可见且尺寸有效后创建实例；空态不生成图表数据。 */
   function renderChart() {
@@ -588,6 +590,48 @@ export function mountHistoryPanel(panel) {
     chartTitle.textContent = isRisk ? '' : `${metricIndex === 2 ? '呼吸率' : metric.name}趋势`;
     statisticsCards.hidden = isRisk || !available;
     statisticsCards.innerHTML = !isRisk && available ? statCardsMarkup(metric, statistics) : '';
+    if (!isRisk && available) {
+      const tracks = [...statisticsCards.querySelectorAll('.hist-range-track')];
+      const nextMeters = tracks.map((track) => ({
+        minPos: Number(track.dataset.minPos),
+        barWidth: Number(track.dataset.barWidth),
+        avgPos: Number(track.dataset.avgPos),
+        sameExtreme: track.dataset.sameExtreme === 'true',
+      }));
+      tracks.forEach((track, index) => {
+        const prev = previousMeters[index];
+        const next = nextMeters[index];
+        if (!prev) return;
+        const timing = { duration: 350, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' };
+        const dot = track.querySelector('.hist-range-dot');
+        if (dot) {
+          dot.animate([{ left: `${prev.avgPos}%` }, { left: `${next.avgPos}%` }], timing);
+        }
+        const fill = track.querySelector('.hist-range-fill');
+        if (fill) {
+          if (prev.sameExtreme) {
+            fill.animate(
+              [
+                { left: `${prev.avgPos}%`, width: '0%', opacity: 0 },
+                { left: `${next.minPos}%`, width: `${next.barWidth}%`, opacity: 1 },
+              ],
+              timing,
+            );
+          } else {
+            fill.animate(
+              [
+                { left: `${prev.minPos}%`, width: `${prev.barWidth}%` },
+                { left: `${next.minPos}%`, width: `${next.barWidth}%` },
+              ],
+              timing,
+            );
+          }
+        }
+      });
+      previousMeters = nextMeters;
+    } else {
+      previousMeters = [];
+    }
     quickMeasure.querySelector('strong').textContent = quick.label;
     quickMeasure.querySelector('small').textContent = quick.method;
     panel.querySelector('.empty-history').hidden = isRisk || available;
@@ -639,6 +683,146 @@ export function mountHistoryPanel(panel) {
     plot.removeEventListener('lostpointercapture', pointerEnd);
     pointer = undefined;
     chart?.dispose();
+  }
+
+  return { update, dispose };
+}
+
+/** 求解三次贝塞尔缓动曲线在进度 t∈[0,1] 处的输出值，用于顶部指标连续轨道动画。 */
+function cubicBezier(x1, y1, x2, y2) {
+  const sampleX = (u) => ((1 - 3 * x2 + 3 * x1) * u + (3 * x2 - 6 * x1)) * u * u + 3 * x1 * u;
+  const sampleDX = (u) => (3 * (1 - 3 * x2 + 3 * x1) * u + 2 * (3 * x2 - 6 * x1)) * u + 3 * x1;
+  const sampleY = (u) => ((1 - 3 * y2 + 3 * y1) * u + (3 * y2 - 6 * y1)) * u * u + 3 * y1 * u;
+  return (t) => {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    let u = t;
+    for (let i = 0; i < 6; i += 1) {
+      const dx = sampleDX(u);
+      if (Math.abs(dx) < 1e-6) break;
+      u = Math.min(1, Math.max(0, u - (sampleX(u) - t) / dx));
+    }
+    return sampleY(u);
+  };
+}
+
+const METRIC_STEP_EASE = cubicBezier(0.22, 1, 0.36, 1);
+const METRIC_JUMP_EASE = cubicBezier(0.32, 0.72, 0, 1);
+
+/**
+ * 挂载趋势页与历史记录页共用的顶部指标连续轨道动效控制器。
+ * 单步切换使用 260ms cubicOut，下拉跨多项跳转使用次线性快速曲线掠过中间项并柔和刹停。
+ */
+export function mountMetricPicker(container, options, initialIndex = 0) {
+  if (!container) return { update() {}, dispose() {} };
+  const track = document.createElement('div');
+  track.className = 'hist-metric-track';
+  track.setAttribute('aria-hidden', 'true');
+  track.innerHTML = options.map((option) => `
+    <span class="hist-metric-track-item">
+      <span class="hist-metric-track-body">
+        <span class="hist-metric-label-stack">
+          <span class="hist-metric-label-base">${escapeHtml(option.label)}</span>
+          <span class="hist-metric-label-active">${escapeHtml(option.label)}</span>
+        </span>
+        <svg class="icon hist-metric-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </span>
+    </span>`).join('');
+  container.prepend(track);
+  container.classList.add('is-animated');
+
+  const items = [...track.querySelectorAll('.hist-metric-track-item')].map((node) => ({
+    node,
+    body: node.querySelector('.hist-metric-track-body'),
+    base: node.querySelector('.hist-metric-label-base'),
+    active: node.querySelector('.hist-metric-label-active'),
+    chevron: node.querySelector('.hist-metric-chevron'),
+  }));
+
+  let currentPos = initialIndex;
+  let targetIndex = initialIndex;
+  let departingIndex = initialIndex;
+  let rafId = 0;
+
+  /** 按连续位置 pos 刷新全部五项指标的水平位移、缩放、双层变色与箭头显隐。 */
+  function renderAt(pos) {
+    const step = Math.round((container.clientWidth || 342) * 0.36);
+    items.forEach((item, index) => {
+      const delta = index - pos;
+      const absDelta = Math.abs(delta);
+      const centerRatio = Math.max(0, 1 - absDelta);
+      const translateX = delta * step;
+      const opticalShiftX = -8 * centerRatio;
+      const scale = 0.62 + 0.38 * centerRatio;
+      const itemOpacity = absDelta <= 1 ? 1 : Math.max(0, 1 - (absDelta - 1) / 0.65);
+      const activeOpacity = Math.max(0, 1 - absDelta / 0.72);
+      const inactiveOpacity = 1 - activeOpacity;
+      const showChevron = index === targetIndex || index === departingIndex;
+      const chevronOpacity = showChevron ? Math.max(0, 1 - absDelta / 0.35) : 0;
+
+      item.node.style.opacity = String(itemOpacity);
+      item.node.style.transform = `translate3d(${translateX.toFixed(2)}px, 0, 0)`;
+      item.body.style.transform = `translate3d(${opticalShiftX.toFixed(2)}px, 0, 0) scale(${scale.toFixed(4)})`;
+      item.base.style.opacity = String(inactiveOpacity);
+      item.active.style.opacity = String(activeOpacity);
+      item.chevron.style.opacity = String(chevronOpacity);
+    });
+  }
+
+  /** 更新目标指标下标；支持首次静默落位与动画中途无缝衔接。 */
+  function update(nextIndex, { animate = true } = {}) {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    const distance = Math.abs(nextIndex - currentPos);
+    if (!animate || distance < 0.001) {
+      currentPos = nextIndex;
+      targetIndex = nextIndex;
+      departingIndex = nextIndex;
+      renderAt(currentPos);
+      container.dataset.metricAnimating = 'false';
+      return;
+    }
+    departingIndex = targetIndex;
+    targetIndex = nextIndex;
+    const fromPos = currentPos;
+    const steps = Math.max(1, Math.round(distance));
+    const isMultiStep = steps >= 2;
+    const duration = isMultiStep ? Math.min(400, 260 + (steps - 1) * 45) : 260;
+    const ease = isMultiStep ? METRIC_JUMP_EASE : METRIC_STEP_EASE;
+    const startTime = performance.now();
+    container.dataset.metricAnimating = 'true';
+    container.dataset.metricDuration = String(duration);
+
+    const tick = (now) => {
+      const progress = Math.min(1, (now - startTime) / duration);
+      currentPos = fromPos + (nextIndex - fromPos) * ease(progress);
+      renderAt(currentPos);
+      if (progress < 1) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        rafId = 0;
+        currentPos = nextIndex;
+        departingIndex = nextIndex;
+        renderAt(currentPos);
+        container.dataset.metricAnimating = 'false';
+      }
+    };
+    rafId = requestAnimationFrame(tick);
+  }
+
+  const observer = new ResizeObserver(() => renderAt(currentPos));
+  observer.observe(container);
+  renderAt(currentPos);
+
+  /** 离页时停止补间帧循环与尺寸观察。 */
+  function dispose() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    observer.disconnect();
   }
 
   return { update, dispose };
