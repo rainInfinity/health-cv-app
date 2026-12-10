@@ -154,3 +154,97 @@ test('波形首次加载与缺文件仅替换原画布，范围不伪造且没�
     assert.equal(nodes.filter((node) => node.type === 'ActionButton').length, 0);
   }
 }));
+
+test('指尖详情按原始值输出评估标签与三色分色，失败隐藏标签，并修正心率参考区间与动态结论', () => withNativeHost(() => {
+  const buildFingertip = ({ hr = 72, br = 16, spo2 = 98, riskLevel = 0, failSpo2 = false } = {}) => adaptMeasurementResult({
+    taskId: 88, status: 'SUCCEEDED', modelCode: 'ppg.active.offline.all', isExample: false, submittedAt: '2026-11-23 08:30:00',
+    result: {
+      outcome: failSpo2 ? 'PARTIALLY_SUCCEEDED' : 'ALL_SUCCEEDED',
+      results: {
+        hr: { algorithmKey: 'ppg.active.offline.hr.v1', status: 'SUCCEEDED', result: { hr, quality: { score: 92, threshold: 70 } } },
+        br: { algorithmKey: 'ppg.active.offline.br.v1', status: 'SUCCEEDED', result: { br, quality: { score: 86, threshold: 70 } } },
+        spo2: failSpo2
+          ? { algorithmKey: 'ppg.active.offline.spo2.v1', status: 'FAILED', result: null, failureCode: 'INFERENCE.QUALITY_REJECTED', qualityFailure: { reason: 'NO_VALID_SIGNAL', details: null } }
+          : { algorithmKey: 'ppg.active.offline.spo2.v1', status: 'SUCCEEDED', result: { spo2, quality: { score: 96, threshold: 70 } } },
+        diabetes: { algorithmKey: 'ppg.active.offline.diabetes.v1', status: 'SUCCEEDED', result: { prob: 0.25, risk_level: riskLevel, quality: { score: 76, threshold: 70 } } },
+      },
+    },
+  });
+
+  // 正常态 + 心率参考区间 60–100 次/分 + 风险 0
+  reportState = { task: undefined, report: buildFingertip({ hr: 72, br: 16, spo2: 98, riskLevel: 0 }), error: false, refresh() {} };
+  const normalNodes = component('pages/measurement/FingertipResults/FingertipResultsScreen.js', 'FingertipResultsScreen');
+  const normalText = text(normalNodes);
+  assert.ok(normalText.includes('60–100 次/分'));
+  assert.equal(normalText.includes('60–80 次/分'), false);
+  const normalBadges = normalNodes.filter((node) => node.type === 'Assessment');
+  assert.deepEqual(normalBadges.map((node) => [node.props.$tone, node.props.children]), [
+    ['normal', '静息范围内'],
+    ['normal', '静息范围内'],
+    ['normal', '参考范围内'],
+  ]);
+  assert.ok(normalText.includes('心率反映每分钟心脏跳动的次数。本次静息心率处于常见成人参考范围。'));
+  assert.ok(normalText.includes('呼吸率反映每分钟呼吸的次数。本次结果处于常见成人静息参考范围。'));
+  assert.ok(normalText.includes('血氧饱和度反映血液中血红蛋白与氧结合的比例。本次估计结果处于常见参考范围。'));
+  assert.ok(normalText.includes('本次筛查提示较低风险，不表示没有糖尿病，也不是血糖检测结果。'));
+
+  // 原始边界值：hr 100.4 截断后为 100 但应判 high；br 11.9 应判 low；spo2 94.9 应判 low；风险 1 区分文案
+  reportState = { task: undefined, report: buildFingertip({ hr: 100.4, br: 11.9, spo2: 94.9, riskLevel: 1 }), error: false, refresh() {} };
+  const boundaryNodes = component('pages/measurement/FingertipResults/FingertipResultsScreen.js', 'FingertipResultsScreen');
+  const boundaryText = text(boundaryNodes);
+  assert.deepEqual(boundaryNodes.filter((node) => node.type === 'Assessment').map((node) => [node.props.$tone, node.props.children]), [
+    ['high', '偏高'],
+    ['low', '偏低'],
+    ['low', '偏低'],
+  ]);
+  assert.ok(boundaryText.includes('心率反映每分钟心脏跳动的次数。本次心率高于常见成人静息参考范围。'));
+  assert.ok(boundaryText.includes('呼吸率反映每分钟呼吸的次数。本次呼吸率低于常见成人静息参考范围。'));
+  assert.ok(boundaryText.includes('血氧饱和度反映血液中血红蛋白与氧结合的比例。本次血氧估计结果低于常见参考范围。'));
+  assert.ok(boundaryText.includes('本次筛查提示中风险，不表示患有糖尿病，也不是血糖检测结果。'));
+
+  // 成员失败隐藏右上角评估标签（不残留 --），风险 2 文案区分
+  reportState = { task: undefined, report: buildFingertip({ hr: 59.8, br: 20, spo2: 98, riskLevel: 2, failSpo2: true }), error: false, refresh() {} };
+  const partialNodes = component('pages/measurement/FingertipResults/FingertipResultsScreen.js', 'FingertipResultsScreen');
+  const partialText = text(partialNodes);
+  const partialBadges = partialNodes.filter((node) => node.type === 'Assessment');
+  assert.equal(partialBadges.length, 2);
+  assert.deepEqual(partialBadges.map((node) => [node.props.$tone, node.props.children]), [
+    ['low', '偏低'],
+    ['normal', '静息范围内'],
+  ]);
+  assert.ok(partialText.includes('心率反映每分钟心脏跳动的次数。本次心率低于常见成人静息参考范围。'));
+  assert.ok(partialText.includes('本次筛查提示较高风险，不表示患有糖尿病，也不是血糖检测结果。'));
+}));
+
+test('血压详细结果按原始双读数动态拼接整体与收缩压／舒张压区间结论', () => withNativeHost(() => {
+  const buildBp = (sbp, dbp) => adaptMeasurementResult({
+    taskId: 91, status: 'SUCCEEDED', modelCode: 'ppg_acc.active.offline.all', isExample: false, submittedAt: '2026-11-23 08:30:00',
+    result: {
+      outcome: 'ALL_SUCCEEDED',
+      results: {
+        bp: { algorithmKey: 'ppg_acc.active.offline.bp.v1', status: 'SUCCEEDED', result: { sbp, dbp, quality: { score: 82, threshold: 70 } } },
+      },
+    },
+  });
+
+  // 正常边界（原始 139.8/89.8 仍属正常）
+  reportState = { task: undefined, report: buildBp(139.8, 89.8), error: false, refresh() {} };
+  const normalText = text(component('pages/measurement/BloodPressureResults/BloodPressureResultsScreen.js', 'BloodPressureResultsScreen'));
+  assert.ok(normalText.includes('本次估计血压为 139/89 mmHg，处于参考范围内。单次结果不能反映长期血压状况，建议结合多次测量观察变化。'));
+  assert.ok(normalText.includes('心脏收缩时，血液对动脉血管壁产生的压力。本次估计收缩压处于参考范围内。'));
+  assert.ok(normalText.includes('心脏舒张时，动脉血管内维持的压力。本次估计舒张压处于参考范围内。'));
+
+  // 跨区间（高收缩压 + 低舒张压：整体偏高，分项各按自身区间）
+  reportState = { task: undefined, report: buildBp(145.2, 55.4), error: false, refresh() {} };
+  const crossText = text(component('pages/measurement/BloodPressureResults/BloodPressureResultsScreen.js', 'BloodPressureResultsScreen'));
+  assert.ok(crossText.includes('本次估计血压为 145/55 mmHg，处于偏高区间。单次结果不能反映长期血压状况，建议结合多次测量观察变化。'));
+  assert.ok(crossText.includes('心脏收缩时，血液对动脉血管壁产生的压力。本次估计收缩压高于参考范围。'));
+  assert.ok(crossText.includes('心脏舒张时，动脉血管内维持的压力。本次估计舒张压低于参考范围。'));
+
+  // 偏低
+  reportState = { task: undefined, report: buildBp(86.4, 62.1), error: false, refresh() {} };
+  const lowText = text(component('pages/measurement/BloodPressureResults/BloodPressureResultsScreen.js', 'BloodPressureResultsScreen'));
+  assert.ok(lowText.includes('本次估计血压为 86/62 mmHg，处于偏低区间。单次结果不能反映长期血压状况，建议结合多次测量观察变化。'));
+  assert.ok(lowText.includes('心脏收缩时，血液对动脉血管壁产生的压力。本次估计收缩压低于参考范围。'));
+  assert.ok(lowText.includes('心脏舒张时，动脉血管内维持的压力。本次估计舒张压处于参考范围内。'));
+}));

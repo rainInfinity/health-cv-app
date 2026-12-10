@@ -153,8 +153,8 @@ export function FaceMeasurementScreen() {
           <AppText tone="secondary" style={[mutedStyle, { textAlign: 'center', marginTop: 8 }]}>{cameraHint}</AppText>
         </Viewfinder>
         <Panel style={{ padding: panelPadding, marginLeft: -insets.left, marginRight: -insets.right, paddingLeft: panelPadding + insets.left, paddingRight: panelPadding + insets.right, paddingBottom: panelPadding + insets.bottom }}>
-          <Readout style={expandedText ? { flexWrap: 'wrap', justifyContent: 'center', gap: 16 } : { gap: width < 360 ? 4 : 8 }}>
-            <View style={{ alignItems: 'center', width: expandedText ? Math.min(width - panelPadding * 2, 118 * fontScale) : width < 360 ? 106 : 118 }}>
+          <Readout style={expandedText ? { flexWrap: 'wrap', justifyContent: 'center', gap: 16 } : { gap: width < 389 ? 4 : 8 }}>
+            <View style={{ alignItems: 'center', flexShrink: 0, width: expandedText ? Math.min(width - panelPadding * 2, 118 * fontScale) : width < 360 ? 106 : 118 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Svg width={18} height={18} viewBox="0 0 24 24" fill={theme.colors.accent.rose} accessible={false}><Path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" /></Svg>
                 <AppText style={[labelStyle, { color: theme.colors.accent.rose }]}>{normalCompletion ? messages.finalHeartRate : messages.average}</AppText>
@@ -168,10 +168,11 @@ export function FaceMeasurementScreen() {
               <AppText tone="muted" style={mutedStyle}>{messages.timer}</AppText>
               <AppText accessibilityLabel={`${messages.timer} ${elapsedTime}`} style={{ color: running ? theme.colors.brand.action : theme.colors.text.secondary, fontSize: width < 360 ? 24 : 28, lineHeight: 36 * fontScale, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{elapsedTime}</AppText>
             </View>
-            <View style={{ width: expandedText ? undefined : width < 360 ? 78 : 92, alignItems: 'center', flexShrink: 0 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: width < 360 ? 6 : 10, borderRadius: theme.radius.pill, backgroundColor: running ? theme.colors.brand.subtle : theme.colors.surface.subtle }}>
+            {/* 放宽状态列宽度并约束常态胶囊单行，确保全部 12 种 3–4 字采集与云端状态不折行。 */}
+            <View style={{ width: expandedText ? undefined : width < 360 ? 96 : width < 389 ? 108 : 116, alignItems: 'center', flexShrink: 0 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: width < 360 ? 6 : width < 389 ? 8 : 10, borderRadius: theme.radius.pill, backgroundColor: running ? theme.colors.brand.subtle : theme.colors.surface.subtle, flexShrink: 0 }}>
                 {running ? <LoadingIndicator size={14} /> : <View style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: statusColor }} accessible={false} />}
-                <AppText accessibilityLiveRegion="polite" style={[labelStyle, { color: statusColor, flexShrink: 1 }]}>{status}</AppText>
+                <AppText accessibilityLiveRegion="polite" numberOfLines={expandedText ? undefined : 1} style={[labelStyle, { color: statusColor, flexShrink: expandedText ? 1 : 0 }]}>{status}</AppText>
               </View>
               <AppText tone="muted" style={[mutedStyle, { textAlign: 'center', marginTop: 8 }]}>{statusHint}</AppText>
             </View>

@@ -1,6 +1,7 @@
 /** 指标解读保持图文分栏，风险非医学说明独占下方整行。 */
 
 import styled from 'styled-components/native'
+import type { HistoryReadingStatus } from '@/pages/history/historyModel'
 import { AppText } from '@/shared/components/AppText'
 
 export const Interpretations = styled.View`
@@ -48,11 +49,19 @@ export const ReadingHeader = styled.View`
   justify-content: space-between;
   gap: 8px;
 `
-export const Assessment = styled(AppText)`
+export const Assessment = styled(AppText)<{ $tone: HistoryReadingStatus }>`
   padding: 4px 8px;
   border-radius: 6px;
-  background-color: ${({ theme }) => theme.colors.brand.subtle};
-  color: ${({ theme }) => theme.colors.brand.action};
+  background-color: ${({ theme, $tone }) => {
+    if ($tone === 'low') return 'rgba(46, 111, 145, 0.12)'
+    if ($tone === 'high') return 'rgba(221, 93, 125, 0.12)'
+    return theme.colors.brand.subtle
+  }};
+  color: ${({ theme, $tone }) => {
+    if ($tone === 'low') return theme.colors.accent.blue
+    if ($tone === 'high') return theme.colors.accent.roseMuted
+    return theme.colors.brand.action
+  }};
 `
 export const Reading = styled.View`
   flex-direction: row;

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const { adaptMeasurementResult } = require('../node_modules/.cache/native-test/app/measurement/resultAdapter.js')
 const { classifyBloodPressure } = require('../node_modules/.cache/native-test/pages/measurement/BloodPressureResults/bloodPressureAssessment.js')
+const { classifyHistoryReading, HISTORY_NORMAL_RANGES } = require('../node_modules/.cache/native-test/pages/history/historyModel.js')
 
 const algorithmKeys = {
   hr: 'ppg.active.offline.hr.v1', br: 'ppg.active.offline.br.v1', spo2: 'ppg.active.offline.spo2.v1',
@@ -291,4 +292,20 @@ test('部分成功中的非法成功载荷不能伪装为可展示部分报告',
   const report = adaptMeasurementResult(task(undefined, { result }))
   assert.equal(report.state, 'unavailable')
   assert.equal(report.hasValidMembers, false)
+})
+
+test('指尖三项与血压分项按原始数值复用趋势页参考区间分级，不使用展示截断值', () => {
+  for (const [metric, componentIndex, value, expected] of [
+    ['heartRate', 0, 59.8, 'low'], ['heartRate', 0, 60, 'normal'], ['heartRate', 0, 100, 'normal'], ['heartRate', 0, 100.4, 'high'],
+    ['respirationRate', 0, 11.9, 'low'], ['respirationRate', 0, 12, 'normal'], ['respirationRate', 0, 20, 'normal'], ['respirationRate', 0, 20.1, 'high'],
+    ['oxygenSaturation', 0, 94.9, 'low'], ['oxygenSaturation', 0, 95, 'normal'], ['oxygenSaturation', 0, 100, 'normal'],
+    ['bloodPressure', 0, 89.9, 'low'], ['bloodPressure', 0, 90, 'normal'], ['bloodPressure', 0, 139.9, 'normal'], ['bloodPressure', 0, 140, 'high'],
+    ['bloodPressure', 1, 59.9, 'low'], ['bloodPressure', 1, 60, 'normal'], ['bloodPressure', 1, 89.9, 'normal'], ['bloodPressure', 1, 90, 'high'],
+  ]) {
+    assert.equal(
+      classifyHistoryReading(value, HISTORY_NORMAL_RANGES[metric][componentIndex]),
+      expected,
+      `${metric}[${componentIndex}]=${value}`,
+    )
+  }
 })

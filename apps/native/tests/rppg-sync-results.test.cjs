@@ -100,3 +100,18 @@ test('查询失败保留原任务待核对资格，不重建或重新提交', as
     assert.deepEqual(h.calls, [['read', 211, 3], ['read', 211, 3], ['invalidate', 3], ['ack', 211, true]])
   } finally { h.coordinator.dispose() }
 })
+
+test('面部检测无信号标签精简为无结果，且全部 12 种采集与云端状态标签均为 3–4 字', () => {
+  const zhCN = require('../src/app/i18n/locales/zh-CN.json')
+  const face = zhCN['pages/face-measurement']
+  assert.equal(face.noSignal, '无结果')
+  assert.equal(face.noSignalHint, '本轮未生成有效心率')
+  const allStatusKeys = [
+    'ready', 'measuring', 'ended',
+    'syncReadFailed', 'synced', 'noSignal', 'resultFailed',
+    'syncing', 'submitted', 'createUnknown', 'syncFailed', 'syncPending',
+  ]
+  for (const key of allStatusKeys) {
+    assert.ok(face[key].length >= 3 && face[key].length <= 4, `${key}: ${face[key]}`)
+  }
+})

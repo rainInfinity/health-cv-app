@@ -18,9 +18,12 @@ type FeatureMessageParameters = {
   bloodPressureResults: {
     qualityLabel: { score: string }
     estimateText: { value: string }
+    estimateWithRangeText: { value: string; range: string }
   }
   fingertipResults: {
     qualityLabel: { score: string }
+    diabetesRiskLowSummary: { level: string }
+    diabetesRiskElevatedSummary: { level: string }
   }
   'pages/history': {
     emptyInterval: { metric: string }

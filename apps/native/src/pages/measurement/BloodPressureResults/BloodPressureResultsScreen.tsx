@@ -13,6 +13,7 @@ import { AppText } from '@/shared/components/AppText'
 import { formatHealthNumber } from '@/shared/healthNumber'
 import { XinmuLogo } from '@/shared/graphics'
 import { ReportWaveform } from '@/pages/measurement/ReportWaveform'
+import { classifyHistoryReading, HISTORY_NORMAL_RANGES } from '@/pages/history/historyModel'
 import { useMeasurementReport } from '@/pages/measurement/FingertipResults/useMeasurementReport'
 import { BloodPressureResultCard } from './BloodPressureResultCard'
 import { bloodPressureResultsMessages } from './bloodPressureResultsMessages'
@@ -33,6 +34,31 @@ export function BloodPressureResultsScreen() {
   const systolic = pressure?.status === 'succeeded' ? pressure.readings.find((item) => item.code === 'sbp')?.value : undefined
   const diastolic = pressure?.status === 'succeeded' ? pressure.readings.find((item) => item.code === 'dbp')?.value : undefined
   const level = systolic !== undefined && diastolic !== undefined ? classifyBloodPressure(systolic, diastolic) : null
+  const systolicStatus = systolic !== undefined && Number.isFinite(systolic)
+    ? classifyHistoryReading(systolic, HISTORY_NORMAL_RANGES.bloodPressure[0])
+    : null
+  const diastolicStatus = diastolic !== undefined && Number.isFinite(diastolic)
+    ? classifyHistoryReading(diastolic, HISTORY_NORMAL_RANGES.bloodPressure[1])
+    : null
+  const overallRange = level ? messages[`${level}RangeConclusion`] : null
+  const systolicConclusion = systolicStatus === 'low'
+    ? messages.systolicLowConclusion
+    : systolicStatus === 'high'
+      ? messages.systolicHighConclusion
+      : systolicStatus === 'normal'
+        ? messages.systolicNormalConclusion
+        : ''
+  const diastolicConclusion = diastolicStatus === 'low'
+    ? messages.diastolicLowConclusion
+    : diastolicStatus === 'high'
+      ? messages.diastolicHighConclusion
+      : diastolicStatus === 'normal'
+        ? messages.diastolicNormalConclusion
+        : ''
+  const formattedPair = `${systolic === undefined ? '--' : formatHealthNumber(systolic)}/${diastolic === undefined ? '--' : formatHealthNumber(diastolic)}`
+  const overallInterpretation = overallRange
+    ? `${messages.estimateWithRangeText({ value: formattedPair, range: overallRange })}${messages.overallText}`
+    : messages.estimateText({ value: formattedPair })
   const theme = useTheme()
   const { width, height } = useWindowDimensions()
   const gradientId = `pressure-report-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
@@ -75,11 +101,11 @@ export function BloodPressureResultsScreen() {
           <InterpretationHeading><AppText variant="section" accessibilityRole="header">{messages.interpretations}</AppText><AppText variant="caption" tone="muted">{messages.restingReference}</AppText></InterpretationHeading>
           <InterpretationCard>
             <AppText variant="body" style={{ fontWeight: '600' }} accessibilityRole="header">{level ? messages[`${level}Assessment`] : '--'}</AppText>
-            <InterpretationText>{messages.estimateText({ value: `${systolic === undefined ? '--' : formatHealthNumber(systolic)}/${diastolic === undefined ? '--' : formatHealthNumber(diastolic)}` })}{messages.overallText}</InterpretationText>
+            <InterpretationText>{overallInterpretation}</InterpretationText>
           </InterpretationCard>
           {[
-            { title: messages.systolic, code: 'sbp', value: systolic, text: messages.systolicText },
-            { title: messages.diastolic, code: 'dbp', value: diastolic, text: messages.diastolicText },
+            { title: messages.systolic, code: 'sbp', value: systolic, text: `${messages.systolicText}${systolicConclusion}` },
+            { title: messages.diastolic, code: 'dbp', value: diastolic, text: `${messages.diastolicText}${diastolicConclusion}` },
           ].map((reading) => (
             <InterpretationCard key={reading.code}>
               <InterpretationHeading>
