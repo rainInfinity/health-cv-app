@@ -28,6 +28,10 @@ export const UI_MOTION = {
   calendarSwitchMs: 160,
   /** 折叠箭头 180 度旋转时长。 */
   chevronRotateMs: 200,
+  /** 折叠面板高度展开与收起时长（Reanimated 4 驱动）。 */
+  collapsibleEnterMs: 240,
+  collapsibleExitMs: 200,
+  collapsibleResizeMs: 160,
   /** 顶部指标单步切换时长。 */
   metricStepMs: 260,
   /** 顶部指标跨多项切换每多跨一步增加的时长。 */

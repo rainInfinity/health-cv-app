@@ -26,6 +26,7 @@ import type { RootStackParamList } from '@/app/navigation/types'
 import { useAppServices } from '@/app/providers/AppProviders'
 import { ActionButton } from '@/shared/components/ActionButton'
 import { AppText } from '@/shared/components/AppText'
+import { CollapsibleSection } from '@/shared/components/CollapsibleSection'
 import { useFeedback } from '@/shared/components/FeedbackHost'
 import { LoadingIndicator } from '@/shared/components/LoadingIndicator'
 import { UI_MOTION, useReducedMotion } from '@/shared/motion'
@@ -165,47 +166,22 @@ export function FeedbackScreen() {
   const history = useFeedbackHistory()
   const reducedMotion = useReducedMotion()
   const chevronProgress = useRef(new Animated.Value(history.expanded ? 1 : 0)).current
-  const panelOpacity = useRef(new Animated.Value(history.expanded ? 1 : 0)).current
-  const panelTranslateY = useRef(new Animated.Value(history.expanded ? 0 : -6)).current
 
   useEffect(() => {
     const target = history.expanded ? 1 : 0
     if (reducedMotion) {
       chevronProgress.setValue(target)
-      panelOpacity.setValue(target)
-      panelTranslateY.setValue(0)
       return
     }
-    const animations: Animated.CompositeAnimation[] = [
-      Animated.timing(chevronProgress, {
-        toValue: target,
-        duration: UI_MOTION.chevronRotateMs,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]
-    if (history.expanded) {
-      panelOpacity.setValue(0)
-      panelTranslateY.setValue(-6)
-      animations.push(
-        Animated.timing(panelOpacity, {
-          toValue: 1,
-          duration: UI_MOTION.contentFadeMs,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.timing(panelTranslateY, {
-          toValue: 0,
-          duration: UI_MOTION.contentFadeMs,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-      )
-    }
-    const anim = Animated.parallel(animations)
+    const anim = Animated.timing(chevronProgress, {
+      toValue: target,
+      duration: UI_MOTION.chevronRotateMs,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    })
     anim.start()
     return () => anim.stop()
-  }, [history.expanded, reducedMotion, chevronProgress, panelOpacity, panelTranslateY])
+  }, [history.expanded, reducedMotion, chevronProgress])
 
   const chevronRotate = chevronProgress.interpolate({
     inputRange: [0, 1],
@@ -425,13 +401,8 @@ export function FeedbackScreen() {
                   </HistoryToggleState>
                 </HistoryToggleButton>
 
-                {history.expanded && (
-                  <HistoryPanel
-                    style={{
-                      opacity: panelOpacity,
-                      transform: [{ translateY: panelTranslateY }],
-                    }}
-                  >
+                <CollapsibleSection expanded={history.expanded} reducedMotion={reducedMotion}>
+                  <HistoryPanel>
                     <ScrollView
                       ref={historyScrollRef}
                       nestedScrollEnabled
@@ -638,7 +609,7 @@ export function FeedbackScreen() {
                       )}
                     </ScrollView>
                   </HistoryPanel>
-                )}
+                </CollapsibleSection>
               </FlatSection>
             </FlatGroup>
 

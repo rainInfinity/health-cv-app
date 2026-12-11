@@ -19,6 +19,7 @@ import { useAppServices } from '@/app/providers/AppProviders'
 import { ActionButton } from '@/shared/components/ActionButton'
 import { AppInput } from '@/shared/components/AppInput'
 import { AppText } from '@/shared/components/AppText'
+import { CollapsibleSection } from '@/shared/components/CollapsibleSection'
 import { useFeedback } from '@/shared/components/FeedbackHost'
 import { Eye, EyeOff } from '@/shared/graphics'
 import { UI_MOTION, useReducedMotion } from '@/shared/motion'
@@ -120,8 +121,6 @@ export function ProfileAccountScreen() {
   const reducedMotion = useReducedMotion()
   const accountChevron = useRef(new Animated.Value(0)).current
   const passwordChevron = useRef(new Animated.Value(0)).current
-  const panelOpacity = useRef(new Animated.Value(1)).current
-  const panelTranslateY = useRef(new Animated.Value(0)).current
 
   useEffect(() => {
     const accountTarget = activePanel === 'account' ? 1 : 0
@@ -129,11 +128,9 @@ export function ProfileAccountScreen() {
     if (reducedMotion) {
       accountChevron.setValue(accountTarget)
       passwordChevron.setValue(passwordTarget)
-      panelOpacity.setValue(1)
-      panelTranslateY.setValue(0)
       return
     }
-    const animations: Animated.CompositeAnimation[] = [
+    const anim = Animated.parallel([
       Animated.timing(accountChevron, {
         toValue: accountTarget,
         duration: UI_MOTION.chevronRotateMs,
@@ -146,29 +143,10 @@ export function ProfileAccountScreen() {
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
-    ]
-    if (activePanel != null) {
-      panelOpacity.setValue(0)
-      panelTranslateY.setValue(-6)
-      animations.push(
-        Animated.timing(panelOpacity, {
-          toValue: 1,
-          duration: UI_MOTION.contentFadeMs,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.timing(panelTranslateY, {
-          toValue: 0,
-          duration: UI_MOTION.contentFadeMs,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-      )
-    }
-    const anim = Animated.parallel(animations)
+    ])
     anim.start()
     return () => anim.stop()
-  }, [activePanel, reducedMotion, accountChevron, passwordChevron, panelOpacity, panelTranslateY])
+  }, [activePanel, reducedMotion, accountChevron, passwordChevron])
 
   const accountChevronRotate = accountChevron.interpolate({
     inputRange: [0, 1],
@@ -286,13 +264,13 @@ export function ProfileAccountScreen() {
     setPasswordError(null)
   }
 
-  /** 严格互斥展开账号或密码表单，收起时立即清空原表单输入与错误态。 */
+  /** 严格互斥展开账号或密码表单，打开前初始化新表单并在旧面板收起动画结束后清空原输入。 */
   function togglePanel(panel: 'account' | 'password'): void {
     if (submittingUsername || submittingPassword) return
     Keyboard.dismiss()
     const next = activePanel === panel ? null : panel
-    if (next !== 'account') resetUsernameForm()
-    if (next !== 'password') resetPasswordForm()
+    if (next === 'account') resetUsernameForm()
+    if (next === 'password') resetPasswordForm()
     setActivePanel(next)
   }
 
@@ -609,8 +587,12 @@ export function ProfileAccountScreen() {
                     </ToggleButton>
                   </SecurityRow>
 
-                  {activePanel === 'account' ? (
-                    <PanelForm style={{ opacity: panelOpacity, transform: [{ translateY: panelTranslateY }] }}>
+                  <CollapsibleSection
+                    expanded={activePanel === 'account'}
+                    reducedMotion={reducedMotion}
+                    onCollapsed={resetUsernameForm}
+                  >
+                    <PanelForm>
                       <AppText variant="caption" tone="secondary" style={{ lineHeight: 18 }}>
                         {messages.usernamePanelTip}
                       </AppText>
@@ -690,7 +672,7 @@ export function ProfileAccountScreen() {
                         />
                       </SubmitWrap>
                     </PanelForm>
-                  ) : null}
+                  </CollapsibleSection>
                 </SecurityBlock>
 
                 <SecurityBlock $bordered>
@@ -729,8 +711,12 @@ export function ProfileAccountScreen() {
                     </ToggleButton>
                   </SecurityRow>
 
-                  {activePanel === 'password' ? (
-                    <PanelForm style={{ opacity: panelOpacity, transform: [{ translateY: panelTranslateY }] }}>
+                  <CollapsibleSection
+                    expanded={activePanel === 'password'}
+                    reducedMotion={reducedMotion}
+                    onCollapsed={resetPasswordForm}
+                  >
+                    <PanelForm>
                       <AppText variant="caption" tone="secondary" style={{ lineHeight: 18 }}>
                         {messages.passwordPanelTip}
                       </AppText>
@@ -838,7 +824,7 @@ export function ProfileAccountScreen() {
                         />
                       </SubmitWrap>
                     </PanelForm>
-                  ) : null}
+                  </CollapsibleSection>
                 </SecurityBlock>
               </FlatSection>
             </FlatGroup>

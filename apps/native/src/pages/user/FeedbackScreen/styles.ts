@@ -105,7 +105,7 @@ export const HistoryChevronWrap = styled(Animated.View)`
   justify-content: center;
 `
 
-export const HistoryPanel = styled(Animated.View)`
+export const HistoryPanel = styled.View`
   border-top-width: 1px;
   border-top-color: rgba(230, 230, 230, 0.6);
 `

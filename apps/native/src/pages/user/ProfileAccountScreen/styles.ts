@@ -103,7 +103,7 @@ export const ToggleChevronWrap = styled(Animated.View)`
   justify-content: center;
 `
 
-export const PanelForm = styled(Animated.View)`
+export const PanelForm = styled.View`
   margin-top: 14px;
   padding-top: 14px;
   border-top-width: 1px;
