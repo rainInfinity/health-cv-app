@@ -1,6 +1,6 @@
 {
   "name": "@health-cv-app/native",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "main": "index.ts",
   "dependencies": {
     "@health-cv-app/acquisition": "workspace:*",
@@ -35,10 +35,12 @@
     "react-native-gesture-handler": "~2.32.0",
     "react-native-mmkv": "^4.3.2",
     "react-native-nitro-modules": "^0.37.1",
+    "react-native-reanimated": "4.5.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.2",
     "react-native-svg": "15.15.4",
     "react-native-update": "10.63.0",
+    "react-native-worklets": "0.10.1",
     "styled-components": "^6.5.3",
     "zrender": "6.0.0"
   },
