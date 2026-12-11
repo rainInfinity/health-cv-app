@@ -1,6 +1,11 @@
 /** 接触式页内结果面板与顶边入口，不参与采集区域排版。 */
-import { Animated } from 'react-native'
+
+import { StyleSheet } from 'react-native'
+import Animated from 'react-native-reanimated'
 import styled from 'styled-components/native'
+
+/** 底部向上轻拉阻尼时用于衔接屏幕底边的延伸垫片高度，单位 dp。 */
+export const RESULT_SHEET_SKIRT_HEIGHT = 36
 
 export const Overlay = styled.View`
   position: absolute;
@@ -19,11 +24,25 @@ export const Backdrop = styled(Animated.View)`
   right: 0;
 `
 
-export const Sheet = styled(Animated.View)`
+export const SheetMotion = styled(Animated.View)`
   position: absolute;
   bottom: 0;
   left: 0;
   right: 0;
+`
+
+/** 位于面板主体下方，防止向上轻拉时面板底边离开屏幕底部出现黑缝。 */
+export const SheetBottomSkirt = styled.View`
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: ${({ theme }) => theme.radius.lg}px;
+  bottom: -${RESULT_SHEET_SKIRT_HEIGHT}px;
+  background-color: ${({ theme }) => theme.colors.surface.default};
+`
+
+export const Sheet = styled.View`
+  width: 100%;
   border-top-left-radius: ${({ theme }) => theme.radius.lg}px;
   border-top-right-radius: ${({ theme }) => theme.radius.lg}px;
   background-color: ${({ theme }) => theme.colors.surface.default};
@@ -67,3 +86,17 @@ export const Entry = styled.Pressable`
   border-radius: ${({ theme }) => theme.radius.pill}px;
   background-color: ${({ theme }) => theme.colors.surface.default};
 `
+
+export const resultSheetStyles = StyleSheet.create({
+  fill: {
+    flex: 1,
+  },
+  gradientClip: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    overflow: 'hidden',
+  },
+})
