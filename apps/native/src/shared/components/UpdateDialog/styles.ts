@@ -2,11 +2,11 @@
 
 import styled from 'styled-components/native'
 import { AppText } from '@/shared/components/AppText'
-import { DialogSurface as FeedbackSurface, Overlay as FeedbackOverlay } from '@/shared/components/FeedbackDialog/styles'
+import { DialogSurface as FeedbackSurface } from '@/shared/components/FeedbackDialog/styles'
 
 /** 强制更新弹窗保留左右 24 dp 外留白，背景遮罩与居中由外层 CenteredModal 统一承载。 */
-export const Overlay = styled(FeedbackOverlay)`
-  flex: 0;
+export const Overlay = styled.View`
+  justify-content: center;
   flex-shrink: 1;
   width: 100%;
   max-height: 100%;
