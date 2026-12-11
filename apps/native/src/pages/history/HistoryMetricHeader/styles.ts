@@ -1,5 +1,5 @@
 /** 指标切换栏布局：底层连续水平轨道叠加左／中／右透明点击热区。 */
-import { Animated } from 'react-native'
+import { StyleSheet } from 'react-native'
 import styled from 'styled-components/native'
 
 export const HeaderRow = styled.View<{ $compact?: boolean }>`
@@ -19,50 +19,9 @@ export const MetricTrackViewport = styled.View`
   overflow: hidden;
 `
 
-/** 单个指标的绝对居中容器，由 translateX 相对轨道中心定位。 */
-export const MetricTrackItem = styled(Animated.View)`
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  align-items: center;
-  justify-content: center;
-`
-
-/** 包裹双层标题与下拉箭头的缩放层，对称留出右侧箭头空间避免 Android 动画层裁切。 */
-export const MetricItemBody = styled(Animated.View)`
-  position: relative;
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
-  padding-horizontal: 20px;
-`
-
 /** 灰色底稿确定自然文本宽度，深青高亮层绝对叠放实现原生驱动变色。 */
 export const MetricLabelStack = styled.View`
   position: relative;
-  align-items: center;
-  justify-content: center;
-`
-
-export const MetricLabelActive = styled(Animated.View)`
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  align-items: center;
-  justify-content: center;
-`
-
-/** 下拉箭头位于 MetricItemBody 右侧内边距内，避免非选中态改变文字居中基准且不被硬件层裁切。 */
-export const MetricChevronSlot = styled(Animated.View)`
-  position: absolute;
-  right: 0px;
-  top: 0;
-  bottom: 0;
-  width: 16px;
   align-items: center;
   justify-content: center;
 `
@@ -89,3 +48,41 @@ export const MetricChoiceButton = styled.Pressable`
   align-items: center;
   justify-content: center;
 `
+
+/** Reanimated 动画层固定布局样式，直接传给 Reanimated Animated.View 避免多层包装。 */
+export const metricTrackStyles = StyleSheet.create({
+  trackItem: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  itemBody: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+  },
+  labelActive: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chevronSlot: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    bottom: 0,
+    width: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+})
