@@ -1,21 +1,18 @@
 /** 通用底部滚轮选择 Sheet；支持单列／双列、单位展示与可选清除，供身高体重与语言设置复用。 */
 
-import { useEffect, useRef, useState } from 'react'
-import {
-  AccessibilityInfo,
-  Animated,
-  Easing,
-  FlatList,
-  Modal,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-} from 'react-native'
+import { memo, useCallback, useRef, useState } from 'react'
+import { FlatList, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from 'styled-components/native'
+
 import { AppText } from '@/shared/components/AppText'
 import {
-  Backdrop,
-  BackdropButton,
+  BottomSheet,
+  BottomSheetDragArea,
+  useBottomSheetControls,
+} from '@/shared/components/BottomSheet'
+
+import {
   ClearButton,
   ColumnListContainer,
   ColumnsRow,
@@ -24,12 +21,9 @@ import {
   Header,
   HeaderAction,
   HighlightBand,
-  Root,
   Stage,
-  Surface,
   UnitLabel,
   WHEEL_ITEM_HEIGHT,
-  WHEEL_STAGE_HEIGHT,
   WheelOptionRow,
 } from './styles'
 
@@ -89,57 +83,113 @@ function resolveInitialIndex(column: WheelPickerColumn): number {
   return found >= 0 ? found : 0
 }
 
-/** 关闭时卸载内容，避免残留旧草稿和未完成动画。 */
-export function WheelPicker(props: WheelPickerProps) {
-  return props.visible ? <WheelPickerContent {...props} /> : null
-}
-
 interface WheelColumnViewProps {
   column: WheelPickerColumn
   single: boolean
-  selectedValue: string
-  disabled: boolean
   fallbackLabel: string
-  onSelect: (value: string) => void
+  isClosing: () => boolean
+  onSelectValue: (key: string, value: string) => void
 }
 
-/** 渲染单列可吸附滚轮，支持拖拽滑动与点击邻近项居中。 */
-function WheelColumnView({
+/** 单列滚轮自行维护高亮索引并回写父级 ref，避免滚动时重渲染外层弹窗和无关列。 */
+const WheelColumnView = memo(function WheelColumnView({
   column,
   single,
-  selectedValue,
-  disabled,
   fallbackLabel,
-  onSelect,
+  isClosing,
+  onSelectValue,
 }: WheelColumnViewProps) {
   const theme = useTheme()
   const listRef = useRef<FlatList<WheelPickerOption>>(null)
-  const initialIndex = resolveInitialIndex(column)
-  const activeIndex = clampIndex(
-    column.options.findIndex((item) => item.value === selectedValue),
-    column.options.length,
+  const initialIndexRef = useRef(resolveInitialIndex(column))
+  const [activeIndex, setActiveIndex] = useState(initialIndexRef.current)
+  const activeIndexRef = useRef(activeIndex)
+
+  const syncOffset = useCallback(
+    (offsetY: number) => {
+      if (isClosing() || column.options.length === 0) return
+      const nextIndex = clampIndex(Math.round(offsetY / WHEEL_ITEM_HEIGHT), column.options.length)
+      if (nextIndex === activeIndexRef.current) return
+      activeIndexRef.current = nextIndex
+      setActiveIndex(nextIndex)
+      const option = column.options[nextIndex]
+      if (option) {
+        onSelectValue(column.key, option.value)
+      }
+    },
+    [column.key, column.options, isClosing, onSelectValue],
   )
 
-  function syncOffset(offsetY: number) {
-    if (disabled || column.options.length === 0) return
-    const nextIndex = clampIndex(Math.round(offsetY / WHEEL_ITEM_HEIGHT), column.options.length)
-    const option = column.options[nextIndex]
-    if (option && option.value !== selectedValue) {
-      onSelect(option.value)
-    }
-  }
+  const handleScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      syncOffset(event.nativeEvent.contentOffset.y)
+    },
+    [syncOffset],
+  )
 
-  function handleScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
-    syncOffset(event.nativeEvent.contentOffset.y)
-  }
+  const handlePressOption = useCallback(
+    (index: number) => {
+      if (isClosing()) return
+      const clamped = clampIndex(index, column.options.length)
+      if (clamped !== activeIndexRef.current) {
+        activeIndexRef.current = clamped
+        setActiveIndex(clamped)
+      }
+      const option = column.options[clamped]
+      if (option) {
+        onSelectValue(column.key, option.value)
+      }
+      listRef.current?.scrollToOffset({ offset: clamped * WHEEL_ITEM_HEIGHT, animated: true })
+    },
+    [column.key, column.options, isClosing, onSelectValue],
+  )
 
-  function handlePressOption(index: number) {
-    if (disabled) return
-    const clamped = clampIndex(index, column.options.length)
-    const option = column.options[clamped]
-    if (option) onSelect(option.value)
-    listRef.current?.scrollToOffset({ offset: clamped * WHEEL_ITEM_HEIGHT, animated: true })
-  }
+  const getItemLayout = useCallback(
+    (_: ArrayLike<WheelPickerOption> | null | undefined, index: number) => ({
+      length: WHEEL_ITEM_HEIGHT,
+      offset: WHEEL_ITEM_HEIGHT * index,
+      index,
+    }),
+    [],
+  )
+
+  const renderItem = useCallback(
+    ({ item, index }: { item: WheelPickerOption; index: number }) => {
+      const distance = Math.abs(index - activeIndex)
+      const isSelected = distance === 0
+      return (
+        <WheelOptionRow
+          onPress={() => handlePressOption(index)}
+          accessibilityRole="radio"
+          accessibilityState={{ checked: isSelected }}
+        >
+          <AppText
+            style={{
+              fontSize: isSelected ? 18 : distance === 1 ? 16 : 14,
+              lineHeight: 24,
+              fontWeight: isSelected ? '600' : '400',
+              color: isSelected
+                ? theme.colors.brand.action
+                : distance === 1
+                  ? theme.colors.text.secondary
+                  : theme.colors.text.muted,
+              opacity: isSelected ? 1 : distance === 1 ? 0.8 : 0.45,
+              fontVariant: ['tabular-nums'],
+            }}
+          >
+            {item.label}
+          </AppText>
+        </WheelOptionRow>
+      )
+    },
+    [
+      activeIndex,
+      handlePressOption,
+      theme.colors.brand.action,
+      theme.colors.text.muted,
+      theme.colors.text.secondary,
+    ],
+  )
 
   return (
     <ColumnWrap $single={single}>
@@ -147,50 +197,21 @@ function WheelColumnView({
         <FlatList
           ref={listRef}
           data={column.options}
+          extraData={activeIndex}
           keyExtractor={(item) => item.value}
           accessibilityLabel={column.label ?? fallbackLabel}
-          initialScrollIndex={initialIndex}
-          getItemLayout={(_, index) => ({
-            length: WHEEL_ITEM_HEIGHT,
-            offset: WHEEL_ITEM_HEIGHT * index,
-            index,
-          })}
+          initialScrollIndex={initialIndexRef.current}
+          getItemLayout={getItemLayout}
           contentContainerStyle={{ paddingVertical: WHEEL_ITEM_HEIGHT * 2 }}
           snapToInterval={WHEEL_ITEM_HEIGHT}
           decelerationRate="fast"
           showsVerticalScrollIndicator={false}
           nestedScrollEnabled
+          removeClippedSubviews={false}
           onScroll={handleScroll}
           onMomentumScrollEnd={handleScroll}
           scrollEventThrottle={16}
-          renderItem={({ item, index }) => {
-            const distance = Math.abs(index - activeIndex)
-            const isSelected = distance === 0
-            return (
-              <WheelOptionRow
-                onPress={() => handlePressOption(index)}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: isSelected }}
-              >
-                <AppText
-                  style={{
-                    fontSize: isSelected ? 18 : distance === 1 ? 16 : 14,
-                    lineHeight: 24,
-                    fontWeight: isSelected ? '600' : '400',
-                    color: isSelected
-                      ? theme.colors.brand.action
-                      : distance === 1
-                        ? theme.colors.text.secondary
-                        : theme.colors.text.muted,
-                    opacity: isSelected ? 1 : distance === 1 ? 0.8 : 0.45,
-                    fontVariant: ['tabular-nums'],
-                  }}
-                >
-                  {item.label}
-                </AppText>
-              </WheelOptionRow>
-            )
-          }}
+          renderItem={renderItem}
         />
       </ColumnListContainer>
       {column.unit ? (
@@ -202,10 +223,10 @@ function WheelColumnView({
       ) : null}
     </ColumnWrap>
   )
-}
+})
 
-/** 管理独立草稿、弹出／收起动画以及单次确认／取消／清除回调。 */
-function WheelPickerContent({
+/** 单次打开会话的草稿管理与布局；头部与底部清除区支持下拉关闭，滚轮区保持独立滑动。 */
+function WheelPickerBody({
   title,
   cancelLabel = '取消',
   confirmLabel = '确认',
@@ -214,10 +235,10 @@ function WheelPickerContent({
   onCancel,
   onConfirm,
   onClear,
-}: WheelPickerProps) {
+}: Omit<WheelPickerProps, 'visible'>) {
   const theme = useTheme()
-  const insets = useSafeAreaInsets()
-  const [draft, setDraft] = useState<Record<string, string>>(() =>
+  const { dismiss, isClosing } = useBottomSheetControls()
+  const draftRef = useRef<Record<string, string>>(
     Object.fromEntries(
       columns.map((column) => {
         const index = resolveInitialIndex(column)
@@ -225,133 +246,79 @@ function WheelPickerContent({
       }),
     ),
   )
-  const progress = useRef(new Animated.Value(0)).current
-  const motion = useRef<Animated.CompositeAnimation | null>(null)
-  const mounted = useRef(true)
-  const closing = useRef(false)
-  const reducedMotion = useRef(false)
-  const estimatedHeight = WHEEL_STAGE_HEIGHT + 160 + insets.bottom
 
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-      motion.current?.stop()
-    }
+  const handleSelectValue = useCallback((key: string, nextValue: string) => {
+    draftRef.current[key] = nextValue
   }, [])
 
-  function open() {
-    const animate = (reduced: boolean) => {
-      if (!mounted.current || closing.current) return
-      reducedMotion.current = reduced
-      motion.current = Animated.timing(progress, {
-        toValue: 1,
-        duration: reduced ? 0 : theme.motion.overlay,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      })
-      motion.current.start()
-    }
-    void AccessibilityInfo.isReduceMotionEnabled().then(animate, () => animate(true))
-  }
+  return (
+    <>
+      <BottomSheetDragArea>
+        <Header>
+          <HeaderAction onPress={() => dismiss(onCancel)} accessibilityRole="button">
+            <AppText tone="secondary">{cancelLabel}</AppText>
+          </HeaderAction>
+          <AppText
+            variant="section"
+            accessibilityRole="header"
+            style={{ flex: 1, textAlign: 'center', fontWeight: '700' }}
+          >
+            {title}
+          </AppText>
+          <HeaderAction
+            onPress={() => dismiss(() => onConfirm({ ...draftRef.current }))}
+            accessibilityRole="button"
+          >
+            <AppText style={{ color: theme.colors.brand.action, fontWeight: '600' }}>
+              {confirmLabel}
+            </AppText>
+          </HeaderAction>
+        </Header>
+      </BottomSheetDragArea>
 
-  function finish(action: 'cancel' | 'confirm' | 'clear') {
-    if (closing.current) return
-    closing.current = true
-    motion.current?.stop()
-    motion.current = Animated.timing(progress, {
-      toValue: 0,
-      duration: reducedMotion.current ? 0 : theme.motion.standard,
-      easing: Easing.in(Easing.cubic),
-      useNativeDriver: true,
-    })
-    motion.current.start(({ finished }) => {
-      if (!finished || !mounted.current) return
-      if (action === 'confirm') onConfirm({ ...draft })
-      else if (action === 'clear') onClear?.()
-      else onCancel()
-    })
-  }
+      <Stage>
+        <HighlightBand pointerEvents="none" />
+        <ColumnsRow>
+          {columns.map((column) => (
+            <WheelColumnView
+              key={column.key}
+              column={column}
+              single={columns.length === 1}
+              fallbackLabel={title}
+              isClosing={isClosing}
+              onSelectValue={handleSelectValue}
+            />
+          ))}
+        </ColumnsRow>
+      </Stage>
+
+      {clearLabel ? (
+        <BottomSheetDragArea>
+          <Footer>
+            <ClearButton onPress={() => dismiss(() => onClear?.())} accessibilityRole="button">
+              <AppText variant="label" tone="secondary">
+                {clearLabel}
+              </AppText>
+            </ClearButton>
+          </Footer>
+        </BottomSheetDragArea>
+      ) : null}
+    </>
+  )
+}
+
+/** 复用共享 BottomSheet，按实际测量高度执行弹簧进场与跟手下拉关闭。 */
+export function WheelPicker({ visible, onCancel, ...rest }: WheelPickerProps) {
+  const theme = useTheme()
+  const insets = useSafeAreaInsets()
 
   return (
-    <Modal
-      visible
-      transparent
-      animationType="none"
-      statusBarTranslucent
-      navigationBarTranslucent
-      onShow={open}
-      onRequestClose={() => finish('cancel')}
+    <BottomSheet
+      visible={visible}
+      onRequestClose={onCancel}
+      surfaceStyle={{ paddingBottom: Math.max(theme.spacing.sm, insets.bottom) }}
     >
-      <Root>
-        <Backdrop style={{ opacity: progress }}>
-          <BackdropButton accessible={false} onPress={() => finish('cancel')} />
-        </Backdrop>
-        <Surface
-          accessibilityViewIsModal
-          style={{
-            paddingBottom: Math.max(theme.spacing.sm, insets.bottom),
-            transform: [
-              {
-                translateY: progress.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [estimatedHeight, 0],
-                }),
-              },
-            ],
-          }}
-        >
-          <Header>
-            <HeaderAction onPress={() => finish('cancel')} accessibilityRole="button">
-              <AppText tone="secondary">{cancelLabel}</AppText>
-            </HeaderAction>
-            <AppText
-              variant="section"
-              accessibilityRole="header"
-              style={{ flex: 1, textAlign: 'center', fontWeight: '700' }}
-            >
-              {title}
-            </AppText>
-            <HeaderAction onPress={() => finish('confirm')} accessibilityRole="button">
-              <AppText style={{ color: theme.colors.brand.action, fontWeight: '600' }}>
-                {confirmLabel}
-              </AppText>
-            </HeaderAction>
-          </Header>
-
-          <Stage>
-            <HighlightBand pointerEvents="none" />
-            <ColumnsRow>
-              {columns.map((column) => (
-                <WheelColumnView
-                  key={column.key}
-                  column={column}
-                  single={columns.length === 1}
-                  selectedValue={draft[column.key] ?? column.options[0]?.value ?? ''}
-                  disabled={closing.current}
-                  fallbackLabel={title}
-                  onSelect={(nextValue) => {
-                    if (closing.current) return
-                    setDraft((current) =>
-                      current[column.key] === nextValue ? current : { ...current, [column.key]: nextValue },
-                    )
-                  }}
-                />
-              ))}
-            </ColumnsRow>
-          </Stage>
-
-          {clearLabel ? (
-            <Footer>
-              <ClearButton onPress={() => finish('clear')} accessibilityRole="button">
-                <AppText variant="label" tone="secondary">
-                  {clearLabel}
-                </AppText>
-              </ClearButton>
-            </Footer>
-          ) : null}
-        </Surface>
-      </Root>
-    </Modal>
+      <WheelPickerBody onCancel={onCancel} {...rest} />
+    </BottomSheet>
   )
 }

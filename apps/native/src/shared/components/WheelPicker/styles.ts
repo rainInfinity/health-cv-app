@@ -1,37 +1,10 @@
-/** 底部滚轮选择器样式；支持单列／双列、居中高亮带与底部清除区。 */
+/** 底部滚轮选择器样式；支持单列／双列、居中高亮带与底部清除区（弹窗壳由共享 BottomSheet 承载）。 */
 
-import { Animated } from 'react-native'
 import styled from 'styled-components/native'
 
 export const WHEEL_ITEM_HEIGHT = 44
 export const WHEEL_VISIBLE_ROWS = 5
 export const WHEEL_STAGE_HEIGHT = WHEEL_ITEM_HEIGHT * WHEEL_VISIBLE_ROWS
-
-export const Root = styled.View`
-  flex: 1;
-  justify-content: flex-end;
-`
-
-export const Backdrop = styled(Animated.View)`
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  background-color: ${({ theme }) => `${theme.colors.text.primary}66`};
-`
-
-export const BackdropButton = styled.Pressable`
-  flex: 1;
-`
-
-export const Surface = styled(Animated.View)`
-  width: 100%;
-  background-color: ${({ theme }) => theme.colors.surface.default};
-  border-top-left-radius: ${({ theme }) => theme.radius.lg}px;
-  border-top-right-radius: ${({ theme }) => theme.radius.lg}px;
-  overflow: hidden;
-`
 
 export const Header = styled.View`
   flex-direction: row;

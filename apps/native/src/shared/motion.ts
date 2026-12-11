@@ -48,6 +48,27 @@ export const UI_MOTION = {
   pageUnderSlideOffsetDp: 12,
   /** 二级页切换时底层页面同步透明度下限。 */
   pageUnderOpacity: 0.92,
+  /** 底部抽屉与结果面板退场收起基准时长。 */
+  sheetExitMs: 210,
+  /** 底部抽屉退场收起最短时长（高速甩出时用于衔接手势速度）。 */
+  sheetExitMinMs: 110,
+  /** 底部抽屉拖拽关闭的比例阈值（占面板高度比例）。 */
+  sheetDismissRatio: 0.25,
+  /** 底部抽屉拖拽关闭的绝对位移上限阈值（dp）。 */
+  sheetDismissDistanceDp: 96,
+  /** 底部抽屉下拉甩出关闭的纵向速度阈值（dp/s）。 */
+  sheetDismissVelocity: 700,
+  /** 底部抽屉向上越界拖拽阻尼系数与最大上拉位移（dp）。 */
+  sheetOverscrollDamping: 0.14,
+  sheetOverscrollMaxDp: 18,
+} as const
+
+/** 底部抽屉与结果面板共用的无过冲临界阻尼弹簧参数（供 Reanimated withSpring 使用）。 */
+export const SHEET_SPRING_CONFIG = {
+  damping: 36,
+  stiffness: 380,
+  mass: 0.9,
+  overshootClamping: true,
 } as const
 
 /** 模块级缓存系统减少动态效果设置，避免弹窗或按压首帧等待异步查询。 */

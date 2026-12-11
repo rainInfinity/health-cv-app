@@ -129,33 +129,7 @@ export const SubmitWrap = styled.View`
   padding-top: 2px;
 `
 
-/** 头像底部抽屉样式。 */
-export const SheetRoot = styled.View`
-  flex: 1;
-  justify-content: flex-end;
-`
-
-export const SheetBackdrop = styled(Animated.View)`
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  background-color: ${({ theme }) => `${theme.colors.text.primary}66`};
-`
-
-export const SheetBackdropButton = styled.Pressable`
-  flex: 1;
-`
-
-export const SheetSurface = styled(Animated.View)`
-  width: 100%;
-  background-color: ${({ theme }) => theme.colors.surface.default};
-  border-top-left-radius: ${({ theme }) => theme.radius.lg}px;
-  border-top-right-radius: ${({ theme }) => theme.radius.lg}px;
-  overflow: hidden;
-`
-
+/** 头像底部抽屉内容区样式（弹窗壳由共享 BottomSheet 承载）。 */
 export const SheetHeader = styled.View`
   flex-direction: row;
   align-items: center;
