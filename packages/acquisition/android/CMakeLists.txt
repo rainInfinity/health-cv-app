@@ -7,6 +7,7 @@ set(CMAKE_CXX_STANDARD 20)
 
 add_library(${PACKAGE_NAME} SHARED
   src/main/cpp/cpp-adapter.cpp
+  src/main/cpp/pixel_statistics_jni.cpp
 )
 
 include(${CMAKE_SOURCE_DIR}/../nitrogen/generated/android/NitroAcquisition+autolinking.cmake)
