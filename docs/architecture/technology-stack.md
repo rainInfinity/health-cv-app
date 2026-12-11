@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 应用与工程 | React Native、TypeScript、pnpm workspace | 应用位于 `apps/native`；已有 `acquisition`、`cloud-client` 包，`measurement` 包尚未实施。 |
 | 原生构建 | Expo development build、Prebuild / CNG | 本地构建优先；自研采集不能使用 Expo Go，宿主定制由配置和插件维护。 |
-| 导航 | React Navigation native-stack 与 bottom-tabs | 根栈与四个产品 Tab；当前应用固定竖屏。 |
+| 导航 | React Navigation stack（配套 `react-native-gesture-handler`）与 bottom-tabs | 根栈与四个产品 Tab；当前应用固定竖屏。 |
 | 原生绑定 | Nitro Modules 与 Nitrogen | 采集控制、快照、视图；与相机实现及 Expo 工具链分别决策。 |
 | Android 相机 | Kotlin、CameraX | 相机 PPG、主动及被动面部 RPPG；被动新会话不录像，旧视频独立查询。 |
 | Android 传感器 | Kotlin `SensorManager` | 加速度计、陀螺仪、磁力计和重力独立控制并写 CSV。 |
@@ -22,7 +22,7 @@
 | 样式 | `styled-components/native` v6、统一浅色 token | 不引入第二套通用样式方案，不提供深色或跟随系统主题入口。 |
 | 图标与图形 | Lucide、`react-native-svg`、本地业务 SVG | 显式导入；资产来源及生成边界见[原生图形约定](../development/native-graphics.md)。 |
 | 图表 | ECharts + `@wuba/react-native-echarts` SVG 渲染器 | 面部与指尖的真实展示脉搏共用 ECharts 渲染，不使用 WebView 或 Skia；历史趋势／低频图表沿用此选型，不代表健康历史已实现。 |
-| 动画 | native-stack 转场、RN `Animated` | 简单动效优先原生驱动；有复杂连续交互需求时再考虑 Reanimated。 |
+| 动画 | `@react-navigation/stack` 转场、RN `Animated`、Reanimated 4（`react-native-worklets`） | 纯 `opacity`／`transform` 动效使用 RN `Animated` 原生驱动；折叠面板高度伸缩等布局动画使用 Reanimated 4 在 UI 线程驱动。 |
 | 网络与焦点 | NetInfo、AppState | 应用级接入 React Query 的 `onlineManager`／`focusManager`。 |
 
 ## 采集与数据路径
